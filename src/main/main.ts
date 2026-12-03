@@ -16,6 +16,9 @@ import { makeFieldScript, validateFieldSync } from '../shared/field-sync.ts';
 import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from '../shared/mirror.ts';
 import { parsePickField, samePickPage, validPickValue } from '../shared/picker.ts';
 import type { PickField } from '../shared/picker.ts';
+import { comparisonInput, runComparison, viewportChoices } from '../compat/compare.ts';
+import { captureChrome } from '../compat/chrome.ts';
+import { captureSafari } from '../compat/safari.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
@@ -29,12 +32,14 @@ let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging:
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
+let comparison: AbortController | undefined;
 let mirroredPage: string | undefined;
 let picker: { phase: 'picking' } | { phase: 'active'; url: string; field: PickField; source: string } | undefined;
 const pickerMatches = new Set<string>();
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
 type Selection = { id: string; profile: Profile; device?: DeviceChoice };
 const selected: Record<Mode, Selection[]> = {
+  compat: [],
   sessions: [{ id: randomUUID(), profile: 'a' }, { id: randomUUID(), profile: 'b' }],
   responsive: initialDevices.map(device => ({ id: randomUUID(), profile: 'shared', device }))
 };
@@ -100,7 +105,7 @@ function make({ id, profile, device }: Selection): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
+    mode, url, viewportChoices, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
       active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL())),
     pickerPhase: picker?.phase ?? 'off', pickerCount: pickerMatches.size,
     mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
@@ -250,6 +255,16 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
   }
+  if (action === 'compare-browsers') {
+    if (mode !== 'compat') throw new Error('호환성 검사 탭에서 실행해 주세요.');
+    if (comparison) throw new Error('이미 실행 중인 비교가 있어요.');
+    const input = comparisonInput(payload, data);
+    const controller = new AbortController();
+    comparison = controller;
+    return runComparison(input.url, input.size, { Chrome: captureChrome, Safari: captureSafari }, controller.signal)
+      .then(results => ({ size: input.size, results }))
+      .finally(() => { if (comparison === controller) comparison = undefined; });
+  }
   if (action === 'frame-scene') {
     if (mode !== 'responsive' || !payload || typeof payload !== 'object') return;
     const value = payload as { viewport?: unknown; frames?: unknown; dragging?: unknown };
@@ -313,7 +328,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     mode = action === 'mirror-demo' ? 'responsive' : 'sessions';
     rebuild();
   } else if (action === 'layout') {
-    if (payload !== 'sessions' && payload !== 'responsive') return;
+    if (payload !== 'sessions' && payload !== 'responsive' && payload !== 'compat') return;
     if (mode !== payload) { setMirror(undefined); setPicker(undefined); mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
     const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
@@ -520,7 +535,7 @@ async function verifyDesktop() {
   console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and field fill');
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => demo?.close());
+app.on('before-quit', () => { comparison?.abort(); demo?.close(); });
 void app.whenReady().then(async () => {
   demo = await startDemo();
   ipcMain.handle('pane:command', command);

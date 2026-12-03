@@ -6,11 +6,11 @@ const output = new URL('../dist/', import.meta.url);
 const read = path => readFile(new URL(path, source), 'utf8');
 const write = (path, content) => writeFile(new URL(path, output), content);
 
-await Promise.all(['main', 'shared', 'renderer', 'preload'].map(dir =>
+await Promise.all(['main', 'shared', 'renderer', 'preload', 'compat'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
 for (const file of ['main/main', 'main/demo', 'shared/model', 'shared/devices', 'shared/frames',
-  'shared/field-sync', 'shared/mirror', 'shared/picker']) {
+  'shared/field-sync', 'shared/mirror', 'shared/picker', 'compat/probe', 'compat/compare', 'compat/chrome', 'compat/safari']) {
   const compiled = stripTypeScriptTypes(await read(file + '.ts'))
     .replace(/from '(\.\.?\/[\w/-]+)\.ts'/g, "from '$1.js'");
   await write(file + '.js', compiled);

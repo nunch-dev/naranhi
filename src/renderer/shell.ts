@@ -2,7 +2,8 @@ import { defaultFrameScale, dragFrameScale, fitFrame, frameDropIndex } from '../
 import type { FrameSize } from '../shared/frames.ts';
 
 type PaneState = {
-  mode: 'sessions' | 'responsive';
+  mode: 'sessions' | 'responsive' | 'compat';
+  viewportChoices: Array<{ id: string; name: string }>;
   url: string;
   chromium: string;
   maxPanes: number;
@@ -32,6 +33,86 @@ declare global { interface Window {
 }
 document.body.classList.toggle('macos', navigator.platform.startsWith('Mac'));
 const byId = (id: string) => document.getElementById(id)!;
+type ComparisonItem =
+  { browser: 'Chrome' | 'Safari'; ok: false; reason: string } |
+  { browser: 'Chrome' | 'Safari'; ok: true; version: string; size: FrameSize; png: string; features: Record<string, boolean> };
+type Comparison = { size: FrameSize; results: ComparisonItem[] };
+const compareSize = byId('compare-size') as HTMLSelectElement;
+const addressSubmit = byId('address-submit') as HTMLButtonElement;
+let comparing = false;
+let compareAddress: string | undefined;
+function compareResults(result: Comparison) {
+  const results = byId('compare-results');
+  results.replaceChildren();
+  const dimensions = (size: FrameSize) => size.width + ' × ' + size.height;
+  for (const item of result.results) {
+    const card = document.createElement('article');
+    const heading = document.createElement('h2');
+    heading.textContent = item.browser;
+    card.append(heading);
+    const detail = document.createElement('p');
+    if (item.ok) {
+      const same = item.size.width === result.size.width && item.size.height === result.size.height;
+      detail.classList.toggle('compare-warning', !same);
+      detail.textContent = item.version + ' · 실제 ' + dimensions(item.size) +
+        (same ? '' : ' · 요청 ' + dimensions(result.size) + '과 다름');
+      card.append(detail);
+      const image = document.createElement('img');
+      image.alt = item.browser + '에서 캡처한 웹페이지, ' + dimensions(item.size);
+      image.src = 'data:image/png;base64,' + item.png;
+      card.append(image);
+    } else {
+      detail.className = 'compare-warning';
+      detail.textContent = item.reason;
+      card.append(detail);
+    }
+    results.append(card);
+  }
+  const table = byId('compare-features');
+  const rows = table.querySelector('tbody')!;
+  rows.replaceChildren();
+  const features = new Set(result.results.flatMap(r => r.ok ? Object.keys(r.features) : []));
+  table.hidden = features.size === 0;
+  for (const feature of features) {
+    const row = document.createElement('tr');
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = feature;
+    row.append(label);
+    const values = (['Chrome', 'Safari'] as const).map(name => {
+      const item = result.results.find(r => r.browser === name);
+      return item?.ok ? item.features[feature] : undefined;
+    });
+    if (typeof values[0] === 'boolean' && typeof values[1] === 'boolean' && values[0] !== values[1]) row.classList.add('compare-difference');
+    for (const value of values) {
+      const cell = document.createElement('td');
+      cell.textContent = value === undefined ? '미확인' : value ? '지원' : '미지원';
+      row.append(cell);
+    }
+    rows.append(row);
+  }
+}
+async function compareNow() {
+  if (comparing) return;
+  comparing = true;
+  addressSubmit.disabled = true;
+  byId('compare-results').replaceChildren();
+  byId('compare-features').hidden = true;
+  byId('compare-note').textContent = '두 브라우저를 열어 검사하고 있어요. Safari 창이 열릴 수 있어요.';
+  try {
+    compareAddress = url.value;
+    const result = await window.pane.command('compare-browsers', compareAddress, compareSize.value) as Comparison;
+    compareResults(result);
+    const count = result.results.filter(item => item.ok).length;
+    byId('compare-note').textContent = count + ' / 2개 브라우저 검사 완료 · ' + result.size.width + ' × ' + result.size.height + ' 요청';
+  } catch (error) {
+    byId('compare-note').textContent = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : '검사를 시작하지 못했어요.';
+  } finally {
+    comparing = false;
+    addressSubmit.disabled = false;
+  }
+}
+
 const url = byId('url') as HTMLInputElement;
 const notice = byId('notice');
 const panes = byId('panes');
@@ -258,7 +339,7 @@ async function command(action: string, arg?: unknown, extra?: unknown) {
     else if (action === 'mirror-toggle') message(arg ? '표시된 로컬 테스트 버튼·입력만 따라갑니다.' : '동작 동기화를 껐어요.');
     else if (action === 'open' || action === 'demo') message('각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
     else if (action === 'layout') {
-      message(arg === 'responsive'
+      message(arg === 'compat' ? '두 브라우저의 실제 캡처와 버전을 비교해요.' : arg === 'responsive'
         ? '각 프레임 오른쪽 아래를 드래그해 비율을 유지한 채 크기를 바꿀 수 있어요.'
         : '각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
     }
@@ -275,7 +356,8 @@ function updateTray() {
   pair.disabled = !enabled || items.length >= maxPanes - 1 || !presets.find(p => p.id === preset.value)?.foldable;
   byId('pane-count').textContent = enabled ? items.length + ' / ' + maxPanes + ' 화면' : '계정 화면 2개';
 }
-byId('address').addEventListener('submit', e => { e.preventDefault(); void command('open', url.value); });
+byId('address').addEventListener('submit', e => { e.preventDefault(); if (shownState?.mode === 'compat') void compareNow();
+  else void command('open', url.value); });
 byId('demo').onclick = () => void command('demo');
 byId('refresh').onclick = () => void command('refresh');
 add.onclick = () => void command('device-add', preset.value, false);
@@ -288,8 +370,31 @@ function render(state: PaneState) {
   const previousPicker = shownState?.pickerPhase;
   const previousIds = shownState?.items.map(p => p.id).join(',');
   shownState = state;
-  if (nextURL !== shownURL) { shownURL = nextURL; url.value = nextURL; }
+  if (mode !== 'compat' && (nextURL !== shownURL || previousMode === 'compat')) {
+    shownURL = nextURL;
+    url.value = nextURL;
+  } else if (mode === 'compat' && previousMode !== 'compat' && compareAddress !== undefined) {
+    url.value = compareAddress;
+  }
   byId('engine').textContent = 'Chromium ' + chromium;
+  if (!compareSize.options.length) {
+    for (const choice of state.viewportChoices ?? []) {
+      const option = document.createElement('option');
+      option.value = choice.id;
+      option.textContent = choice.name;
+      compareSize.append(option);
+    }
+    compareSize.value = 'desktop';
+  }
+  const compat = mode === 'compat';
+  byId('compare-tray').hidden = !compat;
+  byId('preset-tray').hidden = compat;
+  byId('compare-panel').hidden = !compat;
+  panes.hidden = compat;
+  canvas.classList.toggle('compat', compat);
+  addressSubmit.textContent = compat ? '비교 실행' : '모두 열기';
+  addressSubmit.disabled = compat && comparing;
+  (byId('refresh') as HTMLButtonElement).disabled = compat;
   if (!preset.options.length) {
     const groups = new Map<string, HTMLOptGroupElement>();
     for (const model of presets) {
@@ -309,6 +414,9 @@ function render(state: PaneState) {
   if (previousMode !== mode) {
     canvas.classList.toggle('responsive', mode === 'responsive');
     canvas.scrollLeft = 0;
+    canvas.scrollTop = 0;
+    if (mode === 'compat') message('두 브라우저의 실제 캡처와 버전을 비교해요.');
+    else if (previousMode === 'compat') message('주소를 입력하거나 데모에서 화면을 비교해 보세요.');
   }
   if (previousIds !== items.map(p => p.id).join(',') || previousMode !== mode) {
     const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);

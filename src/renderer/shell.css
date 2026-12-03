@@ -166,3 +166,27 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 .pane-card[data-drop-side="after"]::after { right: 1px }
 .picker-match { color: var(--accent); font-size: 10px; font-weight: 650; white-space: nowrap }
 #canvas.picking .pane-tools { border-color: var(--accent) }
+
+#compare-tray {
+  height: var(--tray-height); display: flex; align-items: center; gap: 8px;
+  padding: 0 16px; border-bottom: 1px solid var(--stroke); background: var(--surface);
+  color: var(--muted); font-size: 12px;
+}
+#compare-tray select { border-color: var(--stroke); background: var(--field) }
+#canvas.compat { overflow: auto }
+#compare-panel { padding: 16px; max-width: 1500px; margin: auto }
+.compare-heading h1 { margin: 0; font-size: 21px }
+.compare-heading p { margin: 4px 0 14px; color: var(--muted) }
+.compare-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.compare-results article, #compare-features {
+  padding: 11px; border: 1px solid var(--stroke); border-radius: 10px; background: var(--surface);
+}
+.compare-results h2, #compare-features h2 { margin: 0; font-size: 15px }
+.compare-results p, #compare-features p { margin: 5px 0 9px; color: var(--muted); font-size: 12px }
+.compare-results .compare-warning { color: var(--error) }
+.compare-results img { display: block; max-width: 100%; max-height: 680px; margin: auto; object-fit: contain; border: 1px solid var(--stroke) }
+#compare-features { margin-top: 12px }
+#compare-features table { width: 100%; border-collapse: collapse }
+#compare-features th, #compare-features td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--stroke) }
+#compare-features th[scope="row"] { font-weight: 500 }
+.compare-difference { background: var(--accent-soft) }
