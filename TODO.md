@@ -14,7 +14,7 @@
   - **담당:** 메인 프로세스 구현자가 실행하고 데스크톱 검토자가 결과를 확인한다. 코드 변경이나 커밋은 하지 않는다.
   - **완료 기준:** 저장소 루트에서 의존성을 설치한 상태로 Node.js 24 이상과 pnpm 12.16.1을 사용해 `pnpm run typecheck && pnpm test && pnpm run test:desktop`을 실행한다. 명령별 종료 코드와 실패 출력을 기록하고, 기존 실패는 새 회귀와 구분한다. 이 문서에서 데스크톱 검증의 통과 기준은 종료 코드 `0`과 `Desktop verification passed:` 출력이다. GUI가 필요하며 실행 시 `dist/`가 갱신된다.
 
-- [ ] **1. 라이브 프레임과 다음 재구성에 쓸 선택 목록을 함께 이동**
+- [x] **1. 라이브 프레임과 다음 재구성에 쓸 선택 목록을 함께 이동**
   - **담당:** 메인 프로세스 구현자, Electron 통합 검토자. `src/main/main.ts`의 `command()`에서 반응형 `frame-move` 계산만 `src/main/frame-order.ts`(신규)로 추출한다. `src/tests/frame-order.test.ts`(신규)와 `src/build.mjs`의 `main/frame-order` 출력 항목을 같은 커밋에 넣는다.
   - **동작:** 두 ID의 위치를 `active`에서만 엄격하게 찾고, 같은 인덱스로 `movedFrameOrder`를 `active`와 `selected.responsive`에 각각 적용한다. 둘 다 성공해야 메인에서 두 참조를 동기적으로 교체한다. 두 목록이 이미 같은 ID 순서라는 전제를 유지한다. 별도로 선택 목록을 검색하거나 순서를 교정하거나 길이가 다르다는 이유만으로 거부하지 않는다. 누락·오래된 ID, 문자열이 아닌 인수, 같은 위치, 한쪽 목록에서 범위를 벗어난 이동은 두 목록 모두 그대로 둔다.
   - **경계:** `pane:command('frame-move', sourceId, targetId)`, 셸 발신자·프레임·URL 검증, 반응형 모드 제한, 이동이 없어도 마지막 `state()` 호출을 유지한다. 기존 pane·view 객체와 동기화 기준 화면 ID는 그대로다. 렌더러는 메인이 발행한 상태로만 순서를 바꾼다. 재구성, 프레임 좌표, 이벤트 처리, preload는 변경하지 않는다.

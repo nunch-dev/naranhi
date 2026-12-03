@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { layout, paneGrid, partition, profiles, responsiveMetrics, safeNavigation, webURL } from '../shared/model.ts';
 import type { Mode, Profile } from '../shared/model.ts';
-import { visibleFrameBounds, frameRect, movedFrameOrder } from '../shared/frames.ts';
+import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
 import { startDemo } from './demo.ts';
+import { moveResponsiveOrder } from './frame-order.ts';
 import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
 import { actionRecipients, actionPage, sameActionPage, parsePaneAction, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
@@ -330,13 +331,10 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     return;
   }
   if (action === 'frame-move' && mode === 'responsive') {
-    const from = active.findIndex(p => p.id === payload);
-    const to = typeof data === 'string' ? active.findIndex(p => p.id === data) : -1;
-    const ordered = movedFrameOrder(active, from, to);
-    const selection = movedFrameOrder(selected.responsive, from, to);
-    if (ordered && selection) {
-      active = ordered;
-      selected.responsive = selection;
+    const order = moveResponsiveOrder(active, selected.responsive, payload, data);
+    if (order) {
+      active = order.active;
+      selected.responsive = order.selected;
     }
   } else if (action === 'open') {
     url = webURL(payload);
