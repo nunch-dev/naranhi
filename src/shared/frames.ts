@@ -1,8 +1,9 @@
 export type FrameSize = { width: number; height: number };
 export type FrameRect = FrameSize & { x: number; y: number };
 
+// Each device opens at a fixed zoom the user can then drag larger or smaller.
 export function defaultFrameScale(screen: FrameSize) {
-  return screen.width < 520 ? 0.55 : screen.width < 1000 ? 0.40 : 0.34;
+  return screen.width < 520 ? 0.8 : screen.width < 1000 ? 0.6 : 0.5;
 }
 
 // Clamp only the displayed scale. The preset dimensions used by the site

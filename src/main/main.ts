@@ -146,8 +146,22 @@ function bounds() {
     if (!preset || !p.device || contents.isDestroyed() || contents.isCrashed()) continue;
     const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile);
     if (!metrics || p.appliedMetrics === metrics.key) continue;
-    contents.enableDeviceEmulation(metrics.params);
     p.appliedMetrics = metrics.key;
+    void emulate(p, metrics.key, metrics.params);
+  }
+}
+// Electron's enableDeviceEmulation lays a mobile page out at a desktop width
+// (360 came out as 1440); the DevTools protocol override yields the preset.
+async function emulate(p: Pane, key: string, params: NonNullable<ReturnType<typeof responsiveMetrics>>['params']) {
+  const debug = p.view.webContents.debugger;
+  try {
+    if (!debug.isAttached()) debug.attach('1.3');
+    await debug.sendCommand('Emulation.setDeviceMetricsOverride', params);
+    await debug.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: params.mobile });
+  } catch (error) {
+    // Let the next layout pass apply it again instead of keeping a size that never took effect.
+    if (p.appliedMetrics === key) p.appliedMetrics = undefined;
+    console.error('Device emulation failed', error);
   }
 }
 function mount(p: Pane) {

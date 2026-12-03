@@ -65,8 +65,8 @@ test('responsive metrics wait for rendering and fit without changing CSS dimensi
   assert.equal(responsiveMetrics(false, pane, phone, true), null);
   assert.equal(responsiveMetrics(true, { ...pane, height: 0 }, phone, true), null);
   const applied = responsiveMetrics(true, pane, phone, true)!;
-  assert.deepEqual(applied.params.viewSize, { width: 360, height: 800 });
+  assert.deepEqual([applied.params.width, applied.params.height, applied.params.screenWidth, applied.params.screenHeight], [360, 800, 360, 800]);
   assert.equal(applied.params.deviceScaleFactor, 3);
-  assert.equal(applied.params.screenPosition, 'mobile');
+  assert.equal(applied.params.mobile, true);
   assert.ok(applied.params.scale * 360 <= pane.width + 1e-9 && applied.params.scale * 800 <= pane.height + 1e-9);
 });

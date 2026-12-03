@@ -137,7 +137,7 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 .responsive .pane-card { position: relative; width: max(184px, var(--preview-width,184px)); max-width: 100%; flex: none; scroll-snap-align: start }
 .responsive .frame-preview {
   flex: none; margin: 0 auto; width: var(--preview-width,0px); height: var(--preview-height,0px);
-  outline: 1px solid var(--stroke); background: #f8fafd;
+  outline: 1px solid #9fadc2; box-shadow: 0 2px 4px rgb(32 33 36 / .12), 0 8px 22px rgb(32 33 36 / .10); background: #f8fafd;
 }
 .responsive .frame-reorder { display: inline-block; cursor: grab; color: var(--muted); font-size: 14px; line-height: 1 }
 .responsive .frame-footer {

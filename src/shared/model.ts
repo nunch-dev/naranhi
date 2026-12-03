@@ -62,11 +62,15 @@ export function responsiveMetrics(
   const size = { width: target.width, height: target.height };
   const scale = Math.min(1, bounds.width / size.width, bounds.height / size.height);
   if (!Number.isFinite(scale) || scale <= 0) return null;
+  // Parameters of the DevTools protocol's Emulation.setDeviceMetricsOverride.
   return {
     key: [size.width, size.height, target.dpr, mobile, scale].join(':'),
     params: {
-      screenPosition: mobile ? 'mobile' as const : 'desktop' as const,
-      screenSize: size, viewPosition: { x: 0, y: 0 }, viewSize: size, deviceScaleFactor: target.dpr, scale
+      width: size.width, height: size.height, screenWidth: size.width, screenHeight: size.height,
+      deviceScaleFactor: target.dpr, mobile, scale,
+      // Keep the native view at the frame's bounds; otherwise the page paints
+      // its background over the canvas at the full device size.
+      dontSetVisibleSize: true
     }
   };
 }
