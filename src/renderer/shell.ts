@@ -3,6 +3,7 @@ import type { FrameSize } from '../shared/frames.ts';
 
 type PaneState = {
   mode: 'sessions' | 'responsive' | 'compat';
+  safariSetupAvailable: boolean;
   viewportChoices: Array<{ id: string; name: string }>;
   url: string;
   chromium: string;
@@ -40,6 +41,36 @@ type Comparison = { size: FrameSize; results: ComparisonItem[] };
 const compareSize = byId('compare-size') as HTMLSelectElement;
 const addressSubmit = byId('address-submit') as HTMLButtonElement;
 let comparing = false;
+let safariSetupBusy = false;
+const safariSetup = byId('safari-setup') as HTMLButtonElement;
+const setupNote = byId('safari-setup-note');
+async function setupSafari() {
+  if (safariSetupBusy || comparing) return;
+  safariSetupBusy = true;
+  safariSetup.disabled = addressSubmit.disabled = true;
+  setupNote.hidden = false;
+  setupNote.classList.remove('compare-warning');
+  setupNote.textContent = 'Safari 자동화 설정을 확인하고 있어요.';
+  try {
+    const result = await window.pane.command('safari-webdriver-setup');
+    if (result === 'configured') {
+      setupNote.textContent = '설정 명령을 마쳤어요. 비교 실행으로 Safari 연결을 확인해 주세요.';
+    } else if (result === 'cancelled') {
+      setupNote.textContent = 'Safari 자동화 설정을 취소했어요.';
+    } else {
+      setupNote.classList.add('compare-warning');
+      setupNote.textContent = '자동 설정을 완료하지 못했어요. Safari의 개발자 → 개발자 설정 → 원격 자동화 허용을 확인해 주세요.';
+    }
+  } catch {
+    setupNote.classList.add('compare-warning');
+    setupNote.textContent = 'Safari 자동화 설정을 시작하지 못했어요.';
+  } finally {
+    safariSetupBusy = false;
+    safariSetup.disabled = comparing;
+    addressSubmit.disabled = shownState?.mode === 'compat' && comparing;
+  }
+}
+safariSetup.onclick = () => void setupSafari();
 let compareAddress: string | undefined;
 function compareResults(result: Comparison) {
   const results = byId('compare-results');
@@ -93,9 +124,9 @@ function compareResults(result: Comparison) {
   }
 }
 async function compareNow() {
-  if (comparing) return;
+  if (comparing || safariSetupBusy) return;
   comparing = true;
-  addressSubmit.disabled = true;
+  addressSubmit.disabled = safariSetup.disabled = true;
   byId('compare-results').replaceChildren();
   byId('compare-features').hidden = true;
   byId('compare-note').textContent = '두 브라우저를 열어 검사하고 있어요. Safari 창이 열릴 수 있어요.';
@@ -109,7 +140,7 @@ async function compareNow() {
     byId('compare-note').textContent = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : '검사를 시작하지 못했어요.';
   } finally {
     comparing = false;
-    addressSubmit.disabled = false;
+    addressSubmit.disabled = safariSetup.disabled = safariSetupBusy;
   }
 }
 
@@ -393,7 +424,9 @@ function render(state: PaneState) {
   panes.hidden = compat;
   canvas.classList.toggle('compat', compat);
   addressSubmit.textContent = compat ? '비교 실행' : '모두 열기';
-  addressSubmit.disabled = compat && comparing;
+  addressSubmit.disabled = compat && (comparing || safariSetupBusy);
+  safariSetup.hidden = !state.safariSetupAvailable;
+  safariSetup.disabled = comparing || safariSetupBusy;
   (byId('refresh') as HTMLButtonElement).disabled = compat;
   if (!preset.options.length) {
     const groups = new Map<string, HTMLOptGroupElement>();

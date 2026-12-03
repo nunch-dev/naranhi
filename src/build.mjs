@@ -10,7 +10,7 @@ await Promise.all(['main', 'shared', 'renderer', 'preload', 'compat'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
 for (const file of ['main/main', 'main/demo', 'shared/model', 'shared/devices', 'shared/frames',
-  'shared/field-sync', 'shared/mirror', 'shared/picker', 'compat/probe', 'compat/compare', 'compat/chrome', 'compat/safari']) {
+  'shared/field-sync', 'shared/mirror', 'shared/picker', 'compat/probe', 'compat/compare', 'compat/chrome', 'compat/safari', 'compat/safari-setup']) {
   const compiled = stripTypeScriptTypes(await read(file + '.ts'))
     .replace(/from '(\.\.?\/[\w/-]+)\.ts'/g, "from '$1.js'");
   await write(file + '.js', compiled);

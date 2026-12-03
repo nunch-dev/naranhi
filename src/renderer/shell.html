@@ -52,12 +52,14 @@
     <label for="compare-size">요청 화면 크기</label>
     <select id="compare-size"></select>
     <span>Chrome · Safari 실제 브라우저</span>
+    <button id="safari-setup" type="button" hidden>Safari 자동화 설정</button>
   </section>
   <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0">
     <section id="panes" aria-label="화면별 도구"></section>
     <section id="compare-panel" aria-label="Chrome·Safari 비교 결과" hidden>
       <div class="compare-heading">
         <h1>브라우저 호환성 검사</h1>
+        <p id="safari-setup-note" role="status" hidden></p>
         <p id="compare-note" role="status">주소와 크기를 고르고 비교를 실행하세요. 모바일 크기는 데스크톱 브라우저에서의 폭 비교예요.</p>
       </div>
       <div id="compare-results" class="compare-results"></div>

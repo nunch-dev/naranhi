@@ -19,6 +19,7 @@ import type { PickField } from '../shared/picker.ts';
 import { comparisonInput, runComparison, viewportChoices } from '../compat/compare.ts';
 import { captureChrome } from '../compat/chrome.ts';
 import { captureSafari } from '../compat/safari.ts';
+import { enableSafariWebDriver } from '../compat/safari-setup.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
@@ -33,6 +34,7 @@ let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
 let comparison: AbortController | undefined;
+let safariSetupPending = false;
 let mirroredPage: string | undefined;
 let picker: { phase: 'picking' } | { phase: 'active'; url: string; field: PickField; source: string } | undefined;
 const pickerMatches = new Set<string>();
@@ -105,7 +107,7 @@ function make({ id, profile, device }: Selection): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, viewportChoices, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
+    mode, url, viewportChoices, safariSetupAvailable: process.platform === 'darwin', pickerAvailable: mode === 'responsive' && active.length >= 2 &&
       active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL())),
     pickerPhase: picker?.phase ?? 'off', pickerCount: pickerMatches.size,
     mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
@@ -255,9 +257,32 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
   }
+  if (action === 'safari-webdriver-setup') {
+    if (mode !== 'compat' || comparison || safariSetupPending) throw new Error('진행 중인 검사를 마친 뒤 Safari 설정을 시작해 주세요.');
+    safariSetupPending = true;
+    return enableSafariWebDriver({
+      confirm: async step => {
+        if (win.isDestroyed() || mode !== 'compat') return false;
+        const isAdmin = step === 'administrator';
+        const response = await dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'Safari 웹드라이버 설정',
+          message: isAdmin ? '관리자 권한으로 다시 시도할까요?' : 'Safari 원격 자동화를 허용할까요?',
+          detail: isAdmin
+            ? '이 맥에서 관리자 승인이 필요합니다. 계속하면 macOS의 인증 창이 뜹니다. Pane Workbench는 비밀번호를 받거나 저장하지 않습니다.'
+            : 'Apple의 Safari 웹드라이버 설정을 켭니다. 이 설정은 이 앱에만 적용되는 것이 아니며, Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
+          buttons: ['취소', isAdmin ? '관리자 승인 요청' : '활성화'],
+          defaultId: 0,
+          cancelId: 0
+        });
+        return response.response === 1;
+      }
+    }).finally(() => { safariSetupPending = false; });
+  }
   if (action === 'compare-browsers') {
     if (mode !== 'compat') throw new Error('호환성 검사 탭에서 실행해 주세요.');
     if (comparison) throw new Error('이미 실행 중인 비교가 있어요.');
+    if (safariSetupPending) throw new Error('Safari 설정을 마친 뒤 비교해 주세요.');
     const input = comparisonInput(payload, data);
     const controller = new AbortController();
     comparison = controller;

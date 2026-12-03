@@ -190,3 +190,7 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 #compare-features th, #compare-features td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--stroke) }
 #compare-features th[scope="row"] { font-weight: 500 }
 .compare-difference { background: var(--accent-soft) }
+
+#safari-setup { margin-left: auto; border-color: var(--stroke); color: var(--accent); }
+#safari-setup-note { margin: 7px 0; color: var(--accent); }
+#safari-setup-note.compare-warning { color: var(--error); }
