@@ -28,13 +28,29 @@
     <select id="preset" disabled></select>
     <button type="button" id="add-device" disabled>화면 추가</button>
     <button type="button" id="add-pair" disabled>접힘·펼침 함께</button>
+    <button type="button" id="field-fill" disabled title="CSS 선택자로 지정한 입력란에 값 넣기">같은 값 입력</button>
+    <button type="button" id="mirror-demo" title="로컬 동작 동기화 예제">동기화 데모</button>
+    <button type="button" id="mirror-toggle" aria-pressed="false" disabled title="표시된 로컬 테스트 요소만 동기화">동기화 꺼짐</button>
     <span id="pane-count"></span>
   </section>
-  <div id="canvas"><section id="panes" aria-label="화면별 도구"></section></div>
+  <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0"><section id="panes" aria-label="화면별 도구"></section></div>
+  <dialog id="field-dialog" aria-labelledby="field-title">
+    <form id="field-form">
+      <h2 id="field-title">같은 값 입력</h2>
+      <p>같은 사이트의 각 화면에서 선택자와 하나만 일치하는 입력란을 채워요. 입력란이 없는 화면이나 민감한 필드는 건너뛰어요.</p>
+      <label for="field-selector">CSS 선택자</label>
+      <input id="field-selector" type="text" placeholder="#sample-search" maxlength="512" autocomplete="off" spellcheck="false" required>
+      <label for="field-value">입력할 값</label>
+      <input id="field-value" type="text" maxlength="4096" autocomplete="off">
+      <p class="field-note">예: <code>#sample-search</code>, <code>input[name="q"]</code>. 비밀번호나 인증 코드는 넣지 마세요.</p>
+      <p id="field-result" role="status"></p>
+      <div class="field-buttons"><button type="button" id="field-close">닫기</button><button class="primary" type="submit" id="field-apply">각 화면에 적용</button></div>
+    </form>
+  </dialog>
   <template id="pane-tools">
     <article class="pane-card">
       <div class="pane-tools">
-      <div class="pane-heading"><strong class="device"></strong><span class="metrics"></span></div>
+      <div class="pane-heading"><span class="frame-reorder" draggable="true" title="드래그하여 순서 이동" aria-hidden="true">⠿</span><strong class="device"></strong><span class="metrics"></span></div>
       <div class="pane-actions">
       <select aria-label="로그인 프로필">
         <option value="shared">공용</option>
@@ -53,7 +69,12 @@
       <div class="frame-preview" aria-hidden="true"><span>미리보기</span></div>
       <div class="frame-footer">
         <span class="frame-scale"></span>
+        <div class="frame-view-controls">
+        <button type="button" data-action="rotate" title="기기 회전" hidden>가로</button>
+        <button type="button" class="move-left" aria-label="프레임 왼쪽으로 이동" title="왼쪽으로 이동">←</button>
+        <button type="button" class="move-right" aria-label="프레임 오른쪽으로 이동" title="오른쪽으로 이동">→</button>
         <button class="frame-grip" type="button" aria-label="프레임 크기 조절" title="드래그 또는 방향키로 조절 · 더블클릭으로 초기화">◢</button>
+        </div>
       </div>
     </article>
   </template>

@@ -35,3 +35,11 @@ export function visibleFrameBounds(rect: FrameRect, viewport: FrameSize): FrameR
   if (width < 1 || height < 1) return;
   return { ...rect, width, height };
 }
+
+export function movedFrameOrder<T>(items: readonly T[], from: number, to: number): T[] | undefined {
+  if (![from, to].every(i => Number.isInteger(i) && i >= 0 && i < items.length) || from === to) return;
+  const result = [...items];
+  const item = result.splice(from, 1)[0];
+  result.splice(to, 0, item);
+  return result;
+}

@@ -22,3 +22,11 @@ test('fold pairs are atomic and addition never exceeds the remaining slots', () 
   assert.deepEqual(deviceChoices('missing', false, 2), []);
   assert.deepEqual(deviceChoices('small', false, 1), [{ id: 'small', posture: 'closed' }]);
 });
+
+test('mobile and folded screens rotate CSS dimensions, not DPR or desktop presets', () => {
+  const phone = findDevice('iphone-duo')!;
+  assert.deepEqual(deviceScreen(phone, 'closed', 'landscape'), { width: 678, height: 466, dpr: 3 });
+  assert.deepEqual(deviceScreen(phone, 'open', 'portrait'), { width: 626, height: 890, dpr: 3 });
+  const desktop = findDevice('large')!;
+  assert.deepEqual(deviceScreen(desktop, 'closed', 'portrait'), desktop.closed);
+});

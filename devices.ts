@@ -1,9 +1,10 @@
 // Approximate CSS viewport presets, not the physical pixels or real browser chrome.
 // Fold sizes use the display proportions published by the device maker.
+export type Orientation = 'portrait' | 'landscape';
 export type Posture = 'closed' | 'open';
 export type Screen = Readonly<{ width: number; height: number; dpr: number }>;
 export type Device = Readonly<{ id: string; name: string; group: string; mobile: boolean; closed: Screen; open?: Screen }>;
-export type DeviceChoice = Readonly<{ id: string; posture: Posture }>;
+export type DeviceChoice = Readonly<{ id: string; posture: Posture; orientation?: Orientation }>;
 const screen = (width: number, height: number, dpr: number): Screen => ({ width, height, dpr });
 const plain = (id: string, name: string, group: string, width: number, height: number, dpr: number, mobile = true): Device =>
   ({ id, name, group, mobile, closed: screen(width, height, dpr) });
@@ -43,8 +44,11 @@ export const maxResponsivePanes = 8;
 export function findDevice(id: unknown): Device | undefined {
   return typeof id === 'string' ? devicePresets.find(preset => preset.id === id) : undefined;
 }
-export function deviceScreen(preset: Device, posture: Posture): Screen {
-  return (posture === 'open' && preset.open) || preset.closed;
+export function deviceScreen(preset: Device, posture: Posture, orientation?: Orientation): Screen {
+  const screen = (posture === 'open' && preset.open) || preset.closed;
+  if (!preset.mobile || !orientation || screen.width === screen.height ||
+      (orientation === 'landscape') === (screen.width > screen.height)) return screen;
+  return { ...screen, width: screen.height, height: screen.width };
 }
 export function deviceChoices(id: unknown, pair: boolean, slots: number): DeviceChoice[] {
   const device = findDevice(id);

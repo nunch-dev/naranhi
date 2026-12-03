@@ -1,13 +1,15 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 await mkdir('dist', { recursive: true });
-for (const file of ['main', 'model', 'demo', 'devices', 'frames']) {
+for (const file of ['main', 'model', 'demo', 'devices', 'frames', 'field-sync', 'mirror']) {
   const source = await readFile(file + '.ts', 'utf8');
-  const compiled = stripTypeScriptTypes(source).replace(/from '(\.\/[a-z]+)\.ts'/g, "from '$1.js'");
+  const compiled = stripTypeScriptTypes(source).replace(/from '(\.\/[a-z-]+)\.ts'/g, "from '$1.js'");
   await writeFile('dist/' + file + '.js', compiled);
 }
 
-await writeFile('dist/preload.cjs', stripTypeScriptTypes(await readFile('preload.cts', 'utf8')));
+for (const file of ['preload', 'mirror-preload']) {
+  await writeFile('dist/' + file + '.cjs', stripTypeScriptTypes(await readFile(file + '.cts', 'utf8')));
+}
 
 // Bundle the small renderer with shared geometry as a classic script; local
 // file:// pages cannot rely on browser ES module requests passing CORS.

@@ -1,5 +1,5 @@
 import { app, BaseWindow, dialog, ipcMain, session, WebContentsView } from 'electron';
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -7,16 +7,19 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { layout, paneGrid, partition, profiles, responsiveMetrics, safeNavigation, webURL } from './model.ts';
 import type { Mode, Profile } from './model.ts';
-import { visibleFrameBounds, frameRect } from './frames.ts';
+import { visibleFrameBounds, frameRect, movedFrameOrder } from './frames.ts';
 import type { FrameRect } from './frames.ts';
 import { startDemo } from './demo.ts';
 import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from './devices.ts';
 import type { DeviceChoice } from './devices.ts';
+import { makeFieldScript, validateFieldSync } from './field-sync.ts';
+import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from './mirror.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
 const shellURL = new URL('../shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('./preload.cjs', import.meta.url));
+const mirrorPreload = fileURLToPath(new URL('./mirror-preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 type Pane = { id: string; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string };
 let win: BaseWindow, ui: WebContentsView;
@@ -24,6 +27,7 @@ let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging:
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
+let mirroredPage: string | undefined;
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
 type Selection = { id: string; profile: Profile; device?: DeviceChoice };
 const selected: Record<Mode, Selection[]> = {
@@ -43,7 +47,7 @@ function getSession(profile: Profile) {
   return ses;
 }
 function make({ id, profile, device }: Selection): Pane {
-  const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile) } });
+  const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: mirrorPreload } });
   const p: Pane = { id, view, profile, device, error: '', ready: false };
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('will-navigate', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
@@ -57,7 +61,10 @@ function make({ id, profile, device }: Selection): Pane {
   view.webContents.on('did-start-loading', () => { p.error = ''; state(); });
   view.webContents.on('dom-ready', () => {
     p.ready = true;
-    if (active.includes(p)) bounds();
+    if (active.includes(p)) {
+      configureMirror(p);
+      bounds();
+    }
   });
   view.webContents.on('render-process-gone', () => {
     p.ready = false;
@@ -74,14 +81,14 @@ function make({ id, profile, device }: Selection): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
+    mode, url, mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
     presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, foldable: !!p.open })),
     items: active.map(p => {
       const preset = findDevice(p.device?.id);
-      const screen = preset && p.device && deviceScreen(preset, p.device.posture);
+      const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
       return {
         id: p.id, profile: p.profile, status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
-        preset: preset && { name: preset.name, foldable: !!preset.open, posture: p.device?.posture, screen }
+        preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen }
       };
     })
   });
@@ -115,7 +122,7 @@ function bounds() {
     const contents = p.view.webContents;
     // Do not call the native emulation method before a render widget exists.
     if (!preset || !p.device || contents.isDestroyed() || contents.isCrashed()) continue;
-    const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture), preset.mobile);
+    const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile);
     if (!metrics || p.appliedMetrics === metrics.key) continue;
     contents.enableDeviceEmulation(metrics.params);
     p.appliedMetrics = metrics.key;
@@ -142,6 +149,30 @@ function rebuild() {
 async function load(p: Pane, target: string) {
   try { await p.view.webContents.loadURL(target); } catch { /* did-fail-load reports main frame errors */ }
 }
+function configureMirror(p: Pane) {
+  const contents = p.view.webContents;
+  if (!contents.isDestroyed()) {
+    contents.send('mirror:config', Boolean(mode === 'responsive' && mirroredPage && sameMirrorPage(mirroredPage, contents.getURL())));
+  }
+}
+function setMirror(page: string | undefined) {
+  mirroredPage = page;
+  active.forEach(configureMirror);
+}
+function mirrorEvent(e: IpcMainEvent, raw: unknown) {
+  if (mode !== 'responsive' || !mirroredPage || !e.senderFrame ||
+      e.senderFrame !== e.sender.mainFrame || !sameMirrorPage(mirroredPage, e.senderFrame.url)) return;
+  const source = active.find(p => p.ready && p.view.webContents === e.sender);
+  const event = parseMirrorEvent(raw);
+  if (!source || !event || !sameMirrorPage(mirroredPage, e.sender.getURL())) return;
+  for (const p of active) {
+    const other = p.view.webContents;
+    if (p !== source && p.ready && !other.isDestroyed() && !other.isCrashed() && sameMirrorPage(mirroredPage, other.getURL())) {
+      other.send('mirror:apply', event, e.senderFrame.url);
+    }
+  }
+}
+
 function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: unknown) {
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
@@ -161,17 +192,44 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     bounds();
     return;
   }
-  if (action === 'open') {
+  if (action === 'field-fill') {
+    if (mode !== 'responsive' || !url) throw new Error('반응형 보기에서 주소를 먼저 열어 주세요.');
+    const field = validateFieldSync(payload, data);
+    const origin = new URL(url).origin;
+    const script = makeFieldScript(origin, field.selector, field.value);
+    return Promise.all(active.map(async p => {
+      const contents = p.view.webContents;
+      if (!p.ready || contents.isDestroyed() || contents.isCrashed()) return 'unavailable';
+      try { return await contents.executeJavaScript(script); } catch { return 'unavailable'; }
+    }));
+  }
+  if (action === 'mirror-toggle') {
+    if (payload === true && (mode !== 'responsive' || !mirrorPageKey(url))) {
+      throw new Error('동작 동기화는 localhost 테스트 페이지에서만 켤 수 있어요.');
+    }
+    setMirror(payload === true ? url : undefined);
+  } else if (action === 'frame-move' && mode === 'responsive') {
+    const from = active.findIndex(p => p.id === payload);
+    const to = typeof data === 'string' ? active.findIndex(p => p.id === data) : -1;
+    const ordered = movedFrameOrder(active, from, to);
+    const selection = movedFrameOrder(selected.responsive, from, to);
+    if (ordered && selection) {
+      active = ordered;
+      selected.responsive = selection;
+    }
+  } else if (action === 'open') {
     url = webURL(payload);
+    setMirror(undefined);
     active.forEach(p => void load(p, url));
-  } else if (action === 'demo') {
+  } else if (action === 'demo' || action === 'mirror-demo') {
     if (!demo) throw new Error('데모를 시작하지 못했어요.');
+    setMirror(undefined);
     url = demo.url;
-    mode = 'sessions';
+    mode = action === 'mirror-demo' ? 'responsive' : 'sessions';
     rebuild();
   } else if (action === 'layout') {
     if (payload !== 'sessions' && payload !== 'responsive') return;
-    if (mode !== payload) { mode = payload; rebuild(); }
+    if (mode !== payload) { setMirror(undefined); mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
     const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
     if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
@@ -186,7 +244,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     bounds();
   } else if (action === 'refresh') {
     active.forEach(p => p.view.webContents.reload());
-  } else if (action === 'profile' || action === 'back' || action === 'inspect' || action === 'capture' || action === 'device-remove' || action === 'posture') {
+  } else if (action === 'profile' || action === 'back' || action === 'inspect' || action === 'capture' || action === 'device-remove' || action === 'posture' || action === 'rotate') {
     if (typeof payload !== 'number' || !Number.isInteger(payload) || !active[payload]) return;
     const p = active[payload];
     if (action === 'device-remove' && mode === 'responsive' && active.length > 1) {
@@ -199,6 +257,14 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       p.device = { ...p.device, posture: p.device.posture === 'closed' ? 'open' : 'closed' };
       selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
       bounds();
+    }
+    if (action === 'rotate' && mode === 'responsive' && p.device) {
+      const preset = findDevice(p.device.id);
+      if (preset?.mobile) {
+        const screen = deviceScreen(preset, p.device.posture, p.device.orientation);
+        p.device = { ...p.device, orientation: screen.width > screen.height ? 'portrait' : 'landscape' };
+        selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
+      }
     }
     if (action === 'back') {
       const history = p.view.webContents.navigationHistory;
@@ -336,13 +402,28 @@ async function verifyDesktop() {
   assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), true);
   await click('#panes article:nth-child(8) [data-action="device-remove"]');
   await waitUntil(() => active.length === 7, 'Removing a pane must release its view');
-  console.log('Desktop verification passed: session isolation, mode switching, eight live panes, fold/unfold viewport resizing, and independent aspect-locked frame sizing');
+  assert.equal(await ui.webContents.executeJavaScript(
+    '(() => {const c=document.querySelector("#canvas"); return c.scrollWidth > c.clientWidth && getComputedStyle(c).overflowY === "hidden";})()'
+  ), true, 'Eight panes must scroll horizontally only');
+  const portrait = active[0], neighbor = active[1];
+  await click('#panes article:first-child [data-action="rotate"]');
+  await waitUntil(() => portrait.device?.orientation === 'landscape', 'Mobile rotation must update orientation');
+  await waitUntil(() => !!portrait.appliedMetrics?.startsWith('800:360:'), 'Mobile rotation must swap CSS dimensions');
+  assert.equal(await portrait.view.webContents.executeJavaScript('innerWidth'), 800);
+  await click('#panes article:first-child .move-right');
+  await waitUntil(() => active[1] === portrait, 'Arrow control must reorder the original frame');
+  assert.equal(active[0], neighbor);
+  const statuses = await ui.webContents.executeJavaScript('window.pane.command("field-fill", "#sample-search", "search fixture")');
+  assert.ok(statuses.every((s: string) => s === 'filled'), 'The same safe field should fill in each loaded demo');
+  assert.equal(await portrait.view.webContents.executeJavaScript('document.querySelector("#sample-search").value'), 'search fixture');
+  console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and field fill');
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => demo?.close());
 void app.whenReady().then(async () => {
   demo = await startDemo();
   ipcMain.handle('pane:command', command);
+  ipcMain.on('mirror:event', mirrorEvent);
   createWindow();
   if (verify) {
     const timer = setTimeout(() => { console.error('Desktop verification timed out'); app.exit(1); }, 20000);

@@ -6,13 +6,15 @@ type PaneState = {
   url: string;
   chromium: string;
   maxPanes: number;
+  mirrorAvailable: boolean;
+  mirrorEnabled: boolean;
   presets: Array<{ id: string; name: string; group: string; foldable: boolean }>;
   items: Array<{
     id: string;
     profile: 'shared' | 'a' | 'b' | 'guest';
     status: string;
     preset?: {
-      name: string; foldable: boolean; posture: 'closed' | 'open';
+      name: string; mobile: boolean; foldable: boolean; posture: 'closed' | 'open';
       screen: { width: number; height: number; dpr: number };
     };
   }>;
@@ -29,6 +31,10 @@ const url = byId('url') as HTMLInputElement;
 const notice = byId('notice');
 const panes = byId('panes');
 const canvas = byId('canvas');
+const fill = byId('field-fill') as HTMLButtonElement;
+const fieldDialog = byId('field-dialog') as HTMLDialogElement;
+const mirror = byId('mirror-toggle') as HTMLButtonElement;
+let draggedFrame: string | undefined;
 const scales = new Map<string, number>();
 let sceneScheduled = false;
 let drag: { id: string; pointer: number; x: number; y: number; start: number; screen: FrameSize } | undefined;
@@ -47,7 +53,7 @@ function syncFrames() {
     });
     void window.pane.command('frame-scene', {
       viewport: { x: area.x, y: area.y, width: canvas.clientWidth, height: canvas.clientHeight },
-      frames, dragging: !!drag
+      frames, dragging: !!drag || !!draggedFrame || fieldDialog.open
     }).catch(() => {});
   });
 }
@@ -110,13 +116,96 @@ function setupGrip(card: HTMLElement) {
     updateFrameSizes();
   });
 }
+function moveCard(card: HTMLElement, delta: number) {
+  const items = shownState?.items ?? [];
+  const from = items.findIndex(p => p.id === card.dataset.pane);
+  const target = items[from + delta];
+  if (from >= 0 && target) void command('frame-move', card.dataset.pane, target.id);
+}
+function setupReorder(card: HTMLElement) {
+  const handle = card.querySelector<HTMLElement>('.frame-reorder')!;
+  handle.addEventListener('dragstart', e => {
+    if (shownState?.mode !== 'responsive' || !e.dataTransfer || !card.dataset.pane) return;
+    draggedFrame = card.dataset.pane;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'pane-workbench');
+    syncFrames();
+  });
+  card.addEventListener('dragover', e => {
+    if (!draggedFrame || draggedFrame === card.dataset.pane) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    card.classList.add('drop-target');
+  });
+  card.addEventListener('dragleave', e => {
+    if (!(e.relatedTarget instanceof Node) || !card.contains(e.relatedTarget)) card.classList.remove('drop-target');
+  });
+  card.addEventListener('drop', e => {
+    if (!draggedFrame) return;
+    e.preventDefault();
+    const from = draggedFrame;
+    finishReorder();
+    if (from !== card.dataset.pane) void command('frame-move', from, card.dataset.pane);
+  });
+  handle.addEventListener('dragend', finishReorder);
+  card.querySelector<HTMLButtonElement>('.move-left')!.onclick = () => moveCard(card, -1);
+  card.querySelector<HTMLButtonElement>('.move-right')!.onclick = () => moveCard(card, 1);
+}
+function finishReorder() {
+  if (!draggedFrame) return;
+  draggedFrame = undefined;
+  for (const card of panes.querySelectorAll('.drop-target')) card.classList.remove('drop-target');
+  syncFrames();
+}
 function endDrag() {
   drag = undefined;
   canvas.classList.remove('dragging');
   syncFrames();
 }
 canvas.addEventListener('scroll', syncFrames, { passive: true });
-window.addEventListener('blur', endDrag);
+window.addEventListener('blur', () => { endDrag(); finishReorder(); });
+canvas.addEventListener('wheel', e => {
+  if (shownState?.mode !== 'responsive' || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  const distance = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * canvas.clientWidth : e.deltaY;
+  canvas.scrollLeft += distance;
+}, { passive: false });
+fill.onclick = () => {
+  byId('field-result').textContent = '';
+  fieldDialog.showModal();
+  syncFrames();
+};
+byId('field-close').onclick = () => fieldDialog.close();
+fieldDialog.addEventListener('close', () => {
+  (byId('field-value') as HTMLInputElement).value = '';
+  byId('field-result').textContent = '';
+  syncFrames();
+});
+byId('field-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const selector = (byId('field-selector') as HTMLInputElement).value;
+  const value = (byId('field-value') as HTMLInputElement).value;
+  const result = byId('field-result');
+  const apply = byId('field-apply') as HTMLButtonElement;
+  apply.disabled = true;
+  try {
+    const statuses = await window.pane.command('field-fill', selector, value) as string[];
+    const applied = statuses.filter(s => s === 'filled').length;
+    const reasons: Record<string, string> = {
+      'blocked': '민감하거나 편집 불가', 'not-visible': '숨김', 'ambiguous': '여러 요소와 일치',
+      'invalid-selector': '잘못된 선택자', 'missing': '일치 요소 없음', 'unsupported': '지원하지 않는 필드',
+      'origin-mismatch': '다른 사이트', 'unavailable': '페이지 준비 안 됨'
+    };
+    const skipped = new Map<string, number>();
+    for (const status of statuses) if (status !== 'filled') skipped.set(status, (skipped.get(status) ?? 0) + 1);
+    result.textContent = applied + ' / ' + statuses.length + '개 화면에 적용' +
+      (skipped.size ? ' · ' + [...skipped].map(([status, count]) => (reasons[status] ?? '건너뜀') + ' ' + count).join(', ') : '');
+  } catch (error) {
+    result.textContent = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : '입력하지 못했어요.';
+  } finally { apply.disabled = false; }
+});
+mirror.onclick = () => void command('mirror-toggle', !shownState?.mirrorEnabled);
+byId('mirror-demo').onclick = () => void command('mirror-demo');
 new ResizeObserver(updateFrameSizes).observe(canvas);
 const preset = byId('preset') as HTMLSelectElement;
 const add = byId('add-device') as HTMLButtonElement;
@@ -130,7 +219,9 @@ function message(text: string, error = false) {
 async function command(action: string, arg?: unknown, extra?: unknown) {
   try {
     await window.pane.command(action, arg, extra);
-    if (action === 'open' || action === 'demo') message('각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
+    if (action === 'mirror-demo') message('오른쪽의 동기화를 켜고 데모의 검색어 입력란이나 미리보기 버튼을 사용해 보세요.');
+    else if (action === 'mirror-toggle') message(arg ? '표시된 로컬 테스트 버튼·입력만 따라갑니다.' : '동작 동기화를 껐어요.');
+    else if (action === 'open' || action === 'demo') message('각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
     else if (action === 'layout') {
       message(arg === 'responsive'
         ? '각 프레임 오른쪽 아래를 드래그해 비율을 유지한 채 크기를 바꿀 수 있어요.'
@@ -181,7 +272,7 @@ function render(state: PaneState) {
   }
   if (previousMode !== mode) {
     canvas.classList.toggle('responsive', mode === 'responsive');
-    canvas.scrollTop = 0;
+    canvas.scrollLeft = 0;
   }
   if (previousIds !== items.map(p => p.id).join(',') || previousMode !== mode) {
     const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);
@@ -194,6 +285,7 @@ function render(state: PaneState) {
       for (const b of card.querySelectorAll<HTMLButtonElement>('[data-action]')) b.onclick = () => void command(b.dataset.action!, i);
       card.dataset.pane = item.id;
       setupGrip(card);
+      setupReorder(card);
       panes.append(card);
     }
   }
@@ -207,6 +299,11 @@ function render(state: PaneState) {
     const detail = card.querySelector<HTMLElement>('.metrics')!;
     const screen = item.preset?.screen;
     detail.textContent = screen ? screen.width + '×' + screen.height + (item.preset?.foldable ? (item.preset.posture === 'open' ? ' · 펼침' : ' · 접힘') : '') : '';
+    const rotate = card.querySelector<HTMLButtonElement>('[data-action="rotate"]')!;
+    rotate.hidden = !item.preset?.mobile;
+    rotate.textContent = screen && screen.width > screen.height ? '세로로' : '가로로';
+    card.querySelector<HTMLButtonElement>('.move-left')!.disabled = i === 0;
+    card.querySelector<HTMLButtonElement>('.move-right')!.disabled = i === items.length - 1;
     const toggle = card.querySelector<HTMLButtonElement>('[data-action="posture"]')!;
     toggle.hidden = !item.preset?.foldable;
     toggle.textContent = item.preset?.posture === 'open' ? '접기' : '펼치기';
@@ -215,6 +312,10 @@ function render(state: PaneState) {
   if (mode === 'responsive') {
     for (const id of scales.keys()) if (!items.some(p => p.id === id)) scales.delete(id);
   }
+  fill.disabled = mode !== 'responsive' || !nextURL;
+  mirror.disabled = !state.mirrorAvailable;
+  mirror.textContent = state.mirrorEnabled ? '동기화 켜짐' : '동기화 꺼짐';
+  mirror.setAttribute('aria-pressed', String(state.mirrorEnabled));
   updateFrameSizes();
   updateTray();
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));

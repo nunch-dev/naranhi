@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dragFrameScale, fitFrame, frameRect, visibleFrameBounds } from './frames.ts';
+import { dragFrameScale, fitFrame, frameRect, movedFrameOrder, visibleFrameBounds } from './frames.ts';
 
 test('resizing keeps each portrait or landscape preset within one pixel of its ratio', () => {
   for (const screen of [{ width: 360, height: 800 }, { width: 890, height: 626 }, { width: 1440, height: 900 }]) {
@@ -26,4 +26,14 @@ test('scrolled-off native views cannot cover the toolbar or scrollbar', () => {
   assert.deepEqual(visibleFrameBounds({ x: 16, y: 310, width: 180, height: 220 }, area),
     { x: 16, y: 310, width: 180, height: 190 });
   assert.equal(frameRect({ x: 0, y: Infinity, width: 1, height: 1 }), undefined);
+});
+
+test('reordering preserves frame objects without mutating original order', () => {
+  const left = { id: 'phone', scale: 0.5 }, middle = { id: 'tablet', scale: 0.4 }, right = { id: 'desktop', scale: 0.2 };
+  const initial = [left, middle, right];
+  assert.deepEqual(movedFrameOrder(initial, 0, 2), [middle, right, left]);
+  assert.deepEqual(movedFrameOrder(initial, 2, 0), [right, left, middle]);
+  assert.deepEqual(initial, [left, middle, right]);
+  assert.equal(movedFrameOrder(initial, -1, 0), undefined);
+  assert.equal(movedFrameOrder(initial, 0, 0), undefined);
 });
