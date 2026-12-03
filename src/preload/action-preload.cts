@@ -1,5 +1,7 @@
 // Bundled with the shared action validator. This preload is isolated and
 // exposes no API to the page. Credential values are relayed only by IPC.
+import { actionPage, parsePaneAction, parsePaneScroll, sameActionPage } from '../shared/actions.ts';
+
 (() => {
 const { ipcRenderer } = require('electron') as typeof import('electron');
 type Key = import('../shared/actions.ts').ActionTarget;

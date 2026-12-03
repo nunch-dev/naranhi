@@ -18,7 +18,8 @@ for (const file of ['main/main', 'main/demo', 'shared/model', 'shared/devices', 
 
 await write('preload/preload.cjs', stripTypeScriptTypes(await read('preload/preload.cts')));
 const actions = stripTypeScriptTypes(await read('shared/actions.ts')).replace(/^export /gm, '');
-const actionPreload = stripTypeScriptTypes(await read('preload/action-preload.cts'));
+const actionPreload = stripTypeScriptTypes(await read('preload/action-preload.cts'))
+  .replace(/^import .* from '\.\.\/shared\/actions\.ts';$/gm, '');
 await write('preload/action-preload.cjs', '(() => {\n' + actions + '\n' + actionPreload + '\n})();\n');
 
 // Bundle the small renderer as a classic script for file:// without module CORS.

@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import * as sharedActions from '../shared/actions.ts';
+import ts from 'typescript';
 import { actionRecipients, actionPage, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneAction, parsePaneScroll, repeatsLeaderMutation, replayWindowMs, sameActionPage } from '../shared/actions.ts';
 
 const origin = 'https://workbench-fixture.example';
 const url = origin + '/login?r=%2F';
 const alternate = origin + '/login';
 const nonce = 'action-test-session';
+const preload = ts.transpileModule(readFileSync(new URL('../preload/action-preload.cts', import.meta.url), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
+}).outputText;
 
 test('action replay requires an exact address, independent of the site', () => {
   assert.equal(sameActionPage(url, url), true);
@@ -63,9 +67,13 @@ function frame(href: string) {
     getElementsByTagName: (tag: string) => nodes.filter(node => node.localName === tag) };
   const window = { top:null as unknown };
   window.top = window;
-  const source = (name: string) => stripTypeScriptTypes(readFileSync(new URL(name, import.meta.url), 'utf8'));
-  runInNewContext(source('../shared/actions.ts').replace(/^export /gm, '') + '\n' + source('../preload/action-preload.cts'), {
-    require: () => ({ ipcRenderer: { on: (name: string, cb: (...args: any[]) => void) => ipc.set(name,cb), send:(...args: unknown[])=>sent.push(args) } }),
+  runInNewContext(preload, {
+    exports: {},
+    require: (name: string) => {
+      if (name === '../shared/actions.ts') return sharedActions;
+      assert.equal(name, 'electron');
+      return { ipcRenderer: { on: (name: string, cb: (...args: any[]) => void) => ipc.set(name,cb), send:(...args: unknown[])=>sent.push(args) } };
+    },
     document, window, location, URL, HTMLElement:Base, HTMLInputElement:Input, HTMLButtonElement:Button,
     HTMLTextAreaElement:Textarea, HTMLSelectElement:Select, SVGElement:class {}, getComputedStyle: () => ({visibility:'visible'}),
     Event: class { type: string; constructor(type: string) { this.type = type; } }

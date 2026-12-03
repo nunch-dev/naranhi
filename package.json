@@ -9,13 +9,16 @@
     "node": ">=24"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "start": "pnpm run build && electron .",
     "test": "node --test \"src/tests/*.test.ts\"",
     "test:desktop": "pnpm run build && electron . --verify-desktop",
     "build": "node src/build.mjs"
   },
   "devDependencies": {
-    "electron": "45.6.0"
+    "@types/node": "24.19.4",
+    "electron": "45.6.0",
+    "typescript": "5.9.3"
   },
   "packageManager": "pnpm@12.16.1"
 }
