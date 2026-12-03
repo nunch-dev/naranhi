@@ -31,6 +31,7 @@ for (const [reason, source, target] of [
   ['the source is missing', undefined, 'phone'],
   ['the source is stale', 'removed', 'phone'],
   ['the target is stale', 'phone', 'removed'],
+  ['the source is not a string', ['phone'], 'desktop'],
   ['the target is not a string', 'phone', ['desktop']],
 ] as const) {
   test(`the pair is not moved when ${reason}`, () => {

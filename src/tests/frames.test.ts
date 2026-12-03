@@ -38,12 +38,28 @@ test('reordering preserves frame objects without mutating original order', () =>
   assert.equal(movedFrameOrder(initial, 0, 0), undefined);
 });
 
+test('move and drop reject malformed numeric indices in either position', () => {
+  const frames = ['phone', 'tablet', 'desktop'];
+  for (const index of [0.5, NaN, Infinity]) {
+    assert.equal(movedFrameOrder(frames, index, 1), undefined);
+    assert.equal(movedFrameOrder(frames, 1, index), undefined);
+    assert.equal(frameDropIndex(frames.length, index, 1, 'before'), undefined);
+    assert.equal(frameDropIndex(frames.length, 1, index, 'after'), undefined);
+  }
+});
 
 test('drop marker and destination use the same before/after insertion index', () => {
   assert.equal(frameDropIndex(5, 0, 2, 'before'), 1);
   assert.equal(frameDropIndex(5, 0, 2, 'after'), 2);
   assert.equal(frameDropIndex(5, 4, 1, 'before'), 1);
   assert.equal(frameDropIndex(5, 4, 1, 'after'), 2);
+});
+
+test('dropping on the near side of either neighbor is a no-op', () => {
   assert.equal(frameDropIndex(5, 0, 1, 'before'), undefined);
+  assert.equal(frameDropIndex(5, 1, 0, 'after'), undefined);
+});
+
+test('dropping on the source frame is a no-op', () => {
   assert.equal(frameDropIndex(5, 4, 4, 'after'), undefined);
 });
