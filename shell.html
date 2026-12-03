@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Pane Workbench</title>
+  <link rel="stylesheet" href="./shell.css">
+  <script src="./shell.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><span aria-hidden="true" class="mark"></span><strong>Pane Workbench</strong><span class="badge">LOCAL</span></div>
+    <nav aria-label="보기 방식">
+      <button type="button" data-mode="sessions" aria-pressed="true">계정 비교</button>
+      <button type="button" data-mode="responsive" aria-pressed="false">반응형 보기</button>
+    </nav>
+    <button id="demo" class="demo" type="button">데모 열기</button>
+  </header>
+  <form id="address">
+    <label for="url">주소</label>
+    <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="localhost:3000 또는 https://example.com">
+    <button class="primary" type="submit">모두 열기</button>
+    <button type="button" id="refresh">새로고침</button>
+  </form>
+  <p id="notice" role="status">주소를 입력하거나 데모에서 두 역할로 로그인해 보세요.</p>
+  <section id="panes" aria-label="화면별 도구"></section>
+  <template id="pane-tools">
+    <article class="pane-tools">
+      <span class="device"></span>
+      <select aria-label="로그인 프로필">
+        <option value="shared">공용</option>
+        <option value="a">프로필 A</option>
+        <option value="b">프로필 B</option>
+        <option value="guest">임시 게스트</option>
+      </select>
+      <button type="button" data-action="back" aria-label="뒤로 가기" title="뒤로 가기">←</button>
+      <button type="button" data-action="inspect" aria-label="개발자 도구" title="개발자 도구">&lt;/&gt;</button>
+      <button type="button" data-action="capture" aria-label="PNG로 저장" title="PNG로 저장">PNG</button>
+      <span class="status"></span>
+    </article>
+  </template>
+</body>
+</html>

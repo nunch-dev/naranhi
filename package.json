@@ -1,0 +1,22 @@
+{
+  "name": "pane-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local responsive preview and browser session workbench",
+  "main": "dist/main.js",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test model.test.ts",
+    "test:desktop": "electron . --verify-desktop",
+    "build": "node build.mjs",
+    "prestart": "npm run build",
+    "pretest:desktop": "npm run build"
+  },
+  "devDependencies": {
+    "electron": "45.6.0"
+  }
+}

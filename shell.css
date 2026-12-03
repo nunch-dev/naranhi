@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+  --canvas:#111827;--panel:#1e293b;--stroke:#394962;--text:#f8fafc;--muted:#b0c1d9;--accent:#a5c5fd;
+}
+* { box-sizing: border-box }
+body { margin:0; color:var(--text); background:var(--canvas); overflow:hidden }
+header, form, nav, .identity, .pane-tools { display:flex;align-items:center;gap:8px }
+header { height:49px;padding:0 16px;border-bottom:1px solid var(--stroke);gap:18px }
+.identity { font-size:15px;white-space:nowrap }
+.mark { width:16px;height:14px;border:2px solid var(--accent);border-radius:4px;background:linear-gradient(90deg, transparent 35%,var(--accent) 35% 52%,transparent 52%) }
+.badge { font:10px ui-monospace,monospace;color:var(--accent);padding:2px 4px;border:1px solid var(--stroke);border-radius:4px }
+button,input,select { font:inherit;color:inherit;border:1px solid var(--stroke);border-radius:6px;background:var(--panel);min-height:30px }
+button { padding:0 9px;cursor:pointer;white-space:nowrap }
+button:hover { border-color:var(--accent) }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--accent);outline-offset:2px }
+button[aria-pressed="true"],.primary { color:#102044;background:var(--accent);border-color:var(--accent);font-weight:650 }
+.demo { margin-left:auto }
+form { height:47px;padding:0 16px }
+form label { color:var(--muted);white-space:nowrap }
+input { flex:1;min-width:0;padding:0 10px;background:#0e1729 }
+#notice { margin:0;padding:0 16px;height:24px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+#notice[data-error="true"] { color:#ffb3a8 }
+#panes { display:grid;gap:12px;margin:0 16px;grid-template-columns:repeat(2,minmax(0,1fr)) }
+#panes.responsive { grid-template-columns:minmax(0,22fr) minmax(0,32fr) minmax(0,46fr) }
+.pane-tools { gap:5px;min-width:0;padding:0 4px;height:34px;background:var(--panel);border:1px solid var(--stroke);border-radius:7px 7px 0 0;white-space:nowrap }
+.pane-tools button,.pane-tools select { padding:0 4px;min-height:25px;font-size:11px }
+.device { font-size:11px;font-weight:700;color:var(--accent);padding:0 1px }
+.status { margin-left:auto;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis }
+@media(max-width:1040px) { .responsive .status{display:none} .pane-tools{gap:3px} }
