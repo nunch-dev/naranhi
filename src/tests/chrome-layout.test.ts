@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { paneGrid } from './model.ts';
+import { paneGrid } from '../shared/model.ts';
 
-const css = readFileSync(new URL('./shell.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../renderer/shell.css', import.meta.url), 'utf8');
 function token(name: string) {
   const found = css.match(new RegExp('--' + name + ':\\s*([^;]+);'));
   assert.ok(found, name);

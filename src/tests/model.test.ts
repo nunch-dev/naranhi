@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { webURL, partition, layout, responsiveMetrics, safeNavigation } from './model.ts';
+import { webURL, partition, layout, responsiveMetrics, safeNavigation } from '../shared/model.ts';
 
 test('hostnames, IDNs, custom ports and loopback are accepted', () => {
   assert.equal(webURL('example.com/path'), 'https://example.com/path');
@@ -42,7 +42,7 @@ test('up to eight panes stay inside the window and never overlap', () => {
 });
 
 test('loopback fixture serves distinct simulated roles and logout', async () => {
-  const { startDemo } = await import('./demo.ts');
+  const { startDemo } = await import('../main/demo.ts');
   const server = await startDemo();
   try {
     const blank = await fetch(server.url);

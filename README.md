@@ -39,10 +39,23 @@ pnpm start
 pnpm add -D playwright
 pnpm exec playwright install chromium firefox webkit
 pnpm compat --engines chromium,firefox,webkit
-pnpm compat --engines chromium,webkit --fixture ./probe.html --json
+pnpm compat --engines chromium,webkit --fixture ./src/compat/probe.html --json
 ```
 
 실제로 실행된 엔진 버전과 JS·CSS 기능 지원 여부를 출력한다. 로컬 HTML에 인라인 폴리필을 넣으면 적용 전후가 비교된다. 테스트 페이지에서 외부 요청은 차단하므로 CDN 스크립트는 로드되지 않는다. 선택한 Playwright 패키지에 묶인 엔진이 실행되며, 임의의 구버전을 자동으로 내려받지는 않는다. 특정 Chrome 버전이 필요하면 [Chrome for Testing](https://developer.chrome.com/docs/automation-and-testing) 실행 파일을 준비해 `pnpm compat --engines chrome-binary --chrome-executable "/절대/경로/Chrome"`으로 실행한다. [Playwright WebKit](https://playwright.dev/docs/browsers)은 iOS Safari 실기기 결과가 아니다.
+
+## 프로젝트 구조
+
+| 경로 | 역할 |
+| --- | --- |
+| `src/main/` | Electron 메인 프로세스와 로컬 데모 |
+| `src/renderer/` | 앱 화면, 스타일, UI 동작 |
+| `src/preload/` | 앱 화면과 미리보기의 IPC 연결 |
+| `src/shared/` | 기기 프리셋, 프레임 계산, 입력 동기화 규칙 |
+| `src/compat/` | 브라우저 호환성 검사와 예제 |
+| `src/tests/` | 자동 테스트 |
+
+빌드 도구는 `src/build.mjs`, 실행용 결과는 `dist/`에 있다. 저장소 루트에는 설정과 문서만 둔다.
 
 ## 검증
 

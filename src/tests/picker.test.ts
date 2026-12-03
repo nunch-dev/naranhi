@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { parsePickField, samePickPage, validPickValue } from './picker.ts';
+import { parsePickField, samePickPage, validPickValue } from '../shared/picker.ts';
 
 const appPage = 'https://example.org/store?q=2';
 
@@ -84,7 +84,7 @@ function mock() {
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', getPropertyValue: () => 'none' })
   };
   window.top = window;
-  runInNewContext(stripTypeScriptTypes(readFileSync(new URL('./picker-preload.cts', import.meta.url), 'utf8')), {
+  runInNewContext(stripTypeScriptTypes(readFileSync(new URL('../preload/picker-preload.cts', import.meta.url), 'utf8')), {
     require: () => ({ ipcRenderer: { on: (name: string, cb: Handlers) => ipc.set(name, cb), send: (...args: unknown[]) => sent.push(args) } }),
     window, document, URL, Element: MockElement, HTMLInputElement: MockInput, HTMLTextAreaElement: MockArea,
     Event: EventMock, MutationObserver: MutationMock, requestAnimationFrame: (cb: Handlers) => cb()

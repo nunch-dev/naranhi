@@ -1,5 +1,5 @@
-import { defaultFrameScale, dragFrameScale, fitFrame, frameDropIndex } from './frames.ts';
-import type { FrameSize } from './frames.ts';
+import { defaultFrameScale, dragFrameScale, fitFrame, frameDropIndex } from '../shared/frames.ts';
+import type { FrameSize } from '../shared/frames.ts';
 
 type PaneState = {
   mode: 'sessions' | 'responsive';

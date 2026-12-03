@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from './devices.ts';
+import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 
 test('catalog contains the Fold lineup, Apple iPhone Duo and unique IDs', () => {
   for (const id of ['galaxy-fold', 'z-fold2', 'z-fold3', 'z-fold4', 'z-fold5', 'z-fold6', 'z-fold7', 'z-fold8', 'z-fold8-ultra', 'iphone-duo']) {

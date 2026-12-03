@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dragFrameScale, fitFrame, frameRect, frameDropIndex, movedFrameOrder, visibleFrameBounds } from './frames.ts';
+import { dragFrameScale, fitFrame, frameRect, frameDropIndex, movedFrameOrder, visibleFrameBounds } from '../shared/frames.ts';
 
 test('resizing keeps each portrait or landscape preset within one pixel of its ratio', () => {
   for (const screen of [{ width: 360, height: 800 }, { width: 890, height: 626 }, { width: 1440, height: 900 }]) {

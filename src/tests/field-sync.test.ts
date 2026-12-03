@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { validateFieldSync, makeFieldScript } from './field-sync.ts';
+import { validateFieldSync, makeFieldScript } from '../shared/field-sync.ts';
 
 class MockField {
   attrs: Record<string, string> = {};

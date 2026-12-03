@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from './mirror.ts';
+import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from '../shared/mirror.ts';
 
 test('mirror routes only within the same loopback document, independent of hash', () => {
   assert.equal(mirrorPageKey('http://localhost:5173/demo?q=1#a'), 'http://localhost:5173/demo?q=1');
@@ -65,7 +65,7 @@ function setupPreload() {
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', getPropertyValue: () => 'none' }),
   };
   window.top = window;
-  const compiled = stripTypeScriptTypes(readFileSync(new URL('./mirror-preload.cts', import.meta.url), 'utf8'));
+  const compiled = stripTypeScriptTypes(readFileSync(new URL('../preload/mirror-preload.cts', import.meta.url), 'utf8'));
   runInNewContext(compiled, { window, document, URL, Event: TestEvent, Element: TestElement,
     HTMLInputElement: TestField, HTMLTextAreaElement: TestField, HTMLButtonElement: TestButton,
     require: () => ({ ipcRenderer: {

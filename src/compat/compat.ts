@@ -16,7 +16,7 @@ type Options = {
 
 const usage = `Pane Workbench · 브라우저 기능 비교
 
-pnpm compat [--engines chromium,firefox,webkit] [--fixture ./probe.html] [--json]
+pnpm compat [--engines chromium,firefox,webkit] [--fixture ./src/compat/probe.html] [--json]
 pnpm compat --engines chromium,chrome
 pnpm compat --engines chromium,chrome-binary --chrome-executable "/절대/경로/Chrome"
 

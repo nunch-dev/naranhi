@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inspect, parseOptions } from './compat.ts';
+import { inspect, parseOptions } from '../compat/compat.ts';
 
 test('compat defaults to real Playwright engines', () => {
   assert.deepEqual(parseOptions([]).engines, ['chromium', 'firefox', 'webkit']);
