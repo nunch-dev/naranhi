@@ -1,5 +1,6 @@
 import { app, BaseWindow, dialog, ipcMain, session, WebContentsView } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -7,19 +8,25 @@ import { join } from 'node:path';
 import { layout, partition, profiles, responsiveMetrics, safeNavigation, webURL } from './model.ts';
 import type { Mode, Profile } from './model.ts';
 import { startDemo } from './demo.ts';
+import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from './devices.ts';
+import type { DeviceChoice } from './devices.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
 const shellURL = new URL('../shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { view: WebContentsView; profile: Profile; error: string; ready: boolean; appliedMetrics?: string };
+type Pane = { view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string };
 let win: BaseWindow, ui: WebContentsView;
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
-const selected: Record<Mode, Profile[]> = { sessions: ['a', 'b'], responsive: ['shared', 'shared', 'shared'] };
+type Selection = { profile: Profile; device?: DeviceChoice };
+const selected: Record<Mode, Selection[]> = {
+  sessions: [{ profile: 'a' }, { profile: 'b' }],
+  responsive: initialDevices.map(device => ({ profile: 'shared', device }))
+};
 const protectedProfiles = new Set<Profile>();
 
 function getSession(profile: Profile) {
@@ -32,9 +39,9 @@ function getSession(profile: Profile) {
   }
   return ses;
 }
-function make(profile: Profile): Pane {
+function make({ profile, device }: Selection): Pane {
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile) } });
-  const p: Pane = { view, profile, error: '', ready: false };
+  const p: Pane = { view, profile, device, error: '', ready: false };
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('will-navigate', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
   view.webContents.on('will-redirect', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
@@ -64,24 +71,32 @@ function make(profile: Profile): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, items: active.map(p => ({
-      profile: p.profile,
-      status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : '준비됨')
-    }))
+    mode, url, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
+    presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, foldable: !!p.open })),
+    items: active.map(p => {
+      const preset = findDevice(p.device?.id);
+      const screen = preset && p.device && deviceScreen(preset, p.device.posture);
+      return {
+        profile: p.profile, status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
+        preset: preset && { name: preset.name, foldable: !!preset.open, posture: p.device?.posture, screen }
+      };
+    })
   });
 }
 function bounds() {
   const { width, height } = win.getContentBounds();
   ui.setBounds({ x: 0, y: 0, width, height });
-  layout(width, height, mode).forEach(({ bounds: rect, scale, target }, i) => {
+  layout(width, height, active.length).forEach((rect, i) => {
     const p = active[i];
     if (!p) return;
     p.view.setBounds(rect);
     // Electron's native method requires a live render-widget view; a newly
     // attached WebContentsView does not have one until its document is ready.
     const contents = p.view.webContents;
-    if (mode !== 'responsive' || contents.isDestroyed() || contents.isCrashed()) return;
-    const metrics = responsiveMetrics(p.ready, rect, target, scale);
+    if (mode !== 'responsive' || !p.device || contents.isDestroyed() || contents.isCrashed()) return;
+    const preset = findDevice(p.device.id);
+    if (!preset) return;
+    const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture), preset.mobile);
     if (!metrics || p.appliedMetrics === metrics.key) return;
     contents.enableDeviceEmulation(metrics.params);
     p.appliedMetrics = metrics.key;
@@ -118,20 +133,44 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   } else if (action === 'layout') {
     if (payload !== 'sessions' && payload !== 'responsive') return;
     if (mode !== payload) { mode = payload; rebuild(); }
+  } else if (action === 'device-add' && mode === 'responsive') {
+    const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
+    if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
+    for (const device of choices) {
+      const choice: Selection = { profile: 'shared', device };
+      const pane = make(choice);
+      selected.responsive.push(choice);
+      active.push(pane);
+      win.contentView.addChildView(pane.view);
+      if (url) void load(pane, url);
+    }
+    bounds();
   } else if (action === 'refresh') {
     active.forEach(p => p.view.webContents.reload());
-  } else if (action === 'profile' || action === 'back' || action === 'inspect' || action === 'capture') {
+  } else if (action === 'profile' || action === 'back' || action === 'inspect' || action === 'capture' || action === 'device-remove' || action === 'posture') {
     if (typeof payload !== 'number' || !Number.isInteger(payload) || !active[payload]) return;
     const p = active[payload];
+    if (action === 'device-remove' && mode === 'responsive' && active.length > 1) {
+      active.splice(payload, 1);
+      selected.responsive.splice(payload, 1);
+      closePane(p);
+      bounds();
+    }
+    if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id)?.open) {
+      p.device = { ...p.device, posture: p.device.posture === 'closed' ? 'open' : 'closed' };
+      selected.responsive[payload] = { profile: p.profile, device: p.device };
+      bounds();
+    }
     if (action === 'back') {
       const history = p.view.webContents.navigationHistory;
       if (history.canGoBack()) history.goBack();
     }
     if (action === 'inspect') p.view.webContents.openDevTools({ mode: 'detach' });
     if (action === 'profile' && profiles.includes(data as Profile) && data !== p.profile) {
-      selected[mode][payload] = data as Profile;
+      const selection = { profile: data as Profile, device: p.device };
+      selected[mode][payload] = selection;
       const current = p.view.webContents.getURL();
-      const replacement = make(data as Profile);
+      const replacement = make(selection);
       active[payload] = replacement;
       closePane(p);
       win.contentView.addChildView(replacement.view);
@@ -169,7 +208,6 @@ function createWindow() {
 }
 
 async function verifyDesktop() {
-  const assert = (await import('node:assert/strict')).default;
   if (!demo) throw new Error('Demo missing');
   if (ui.webContents.isLoading()) await new Promise<void>(resolve => ui.webContents.once('did-finish-load', () => resolve()));
   const choose = async (tab: Mode) => {
@@ -217,7 +255,36 @@ async function verifyDesktop() {
   await choose('responsive');
   for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(active.every(p => p.appliedMetrics), 'Switching again must recreate usable responsive panes');
-  console.log('Desktop verification passed: blank and loaded mode switches, session isolation, shared session, and CSS widths after resize');
+  // Use the app controls for the multi-device regression, not mocked Electron views.
+  const waitUntil = async (check: () => boolean, label: string) => {
+    for (let i = 0; i < 160 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(check(), label);
+  };
+  const click = (selector: string) => ui.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const select = (preset: string) => ui.webContents.executeJavaScript(
+    '(() => {const el = document.querySelector("#preset"); el.value = ' + JSON.stringify(preset) + '; el.dispatchEvent(new Event("change"));})()'
+  );
+  await select('z-fold8');
+  await click('#add-pair');
+  await waitUntil(() => active.length === 5, 'Fold pair must add two independent panes');
+  for (const [id, count] of [['iphone-duo', 6], ['ipad-11', 7], ['wide', 8]] as const) {
+    await select(id);
+    await click('#add-device');
+    await waitUntil(() => active.length === count, 'Preset must add one pane');
+  }
+  await waitUntil(() => active.every(p => p.appliedMetrics), 'All eight documents must initialize');
+  const selectedWidths = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('innerWidth')));
+  assert.deepEqual(selectedWidths, active.map(p => deviceScreen(findDevice(p.device!.id)!, p.device!.posture).width));
+  const foldPane = active[3];
+  const key = foldPane.appliedMetrics;
+  await click('#panes article:nth-child(4) [data-action="posture"]');
+  await waitUntil(() => foldPane.appliedMetrics !== key, 'Fold toggle must resize without creating a new page');
+  assert.equal(active[3], foldPane);
+  assert.equal(await foldPane.view.webContents.executeJavaScript('innerWidth'), deviceScreen(findDevice('z-fold8')!, 'open').width);
+  assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), true);
+  await click('#panes article:nth-child(8) [data-action="device-remove"]');
+  await waitUntil(() => active.length === 7, 'Removing a pane must release its view');
+  console.log('Desktop verification passed: session isolation, mode switching, eight live panes, and fold/unfold viewport resizing');
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => demo?.close());

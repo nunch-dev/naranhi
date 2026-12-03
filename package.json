@@ -10,9 +10,10 @@
   },
   "scripts": {
     "start": "pnpm run build && electron .",
-    "test": "node --test model.test.ts",
+    "test": "node --test model.test.ts devices.test.ts compat.test.ts",
     "test:desktop": "pnpm run build && electron . --verify-desktop",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "compat": "node compat.ts"
   },
   "devDependencies": {
     "electron": "45.6.0"

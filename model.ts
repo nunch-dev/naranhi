@@ -31,29 +31,42 @@ export function partition(profile: Profile): string {
   return profile === 'guest' ? 'pane-workbench-guest' : 'persist:pane-workbench-' + profile;
 }
 
-const responsiveWidths = [360, 768, 1440] as const;
-export function layout(width: number, height: number, mode: Mode) {
-  const count = mode === 'responsive' ? 3 : 2;
-  const gap = 12, edge = 16, top = 158;
-  const available = Math.max(0, width - edge * 2 - gap * (count - 1));
-  const widths = mode === 'sessions'
-    ? [Math.floor(available / 2), Math.ceil(available / 2)]
-    : [Math.floor(available * .22), Math.floor(available * .32), available - Math.floor(available * .22) - Math.floor(available * .32)];
-  let x = edge;
-  return widths.map((w, index) => {
-    const target = mode === 'responsive' ? responsiveWidths[index] : w;
-    const bounds = { x, y: top, width: w, height: Math.max(0, height - top - edge) };
-    x += w + gap;
-    return { bounds, target, scale: Math.min(1, w / target) };
+export const paneGrid = { top: 160, edge: 16, gap: 12, toolsHeight: 47 } as const;
+
+export function layout(width: number, height: number, count: number) {
+  if (count < 1 || !Number.isInteger(count)) return [];
+  const { top, edge, gap, toolsHeight } = paneGrid;
+  const cols = count <= 4 ? count : Math.ceil(count / 2);
+  const rows = Math.ceil(count / cols);
+  const w = Math.max(0, width - edge * 2 - gap * (cols - 1));
+  const h = Math.max(0, height - top - edge - gap * (rows - 1));
+  return Array.from({ length: count }, (_, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const x = Math.floor(col * w / cols) + edge + col * gap;
+    const y = Math.floor(row * h / rows) + top + row * gap + toolsHeight;
+    return {
+      x, y,
+      width: Math.floor((col + 1) * w / cols) - Math.floor(col * w / cols),
+      height: Math.max(0, Math.floor((row + 1) * h / rows) - Math.floor(row * h / rows) - toolsHeight)
+    };
   });
 }
 
-export function responsiveMetrics(ready: boolean, bounds: {width: number; height: number}, target: number, scale: number) {
-  if (!ready || bounds.width < 1 || bounds.height < 1 || !Number.isFinite(scale) || scale <= 0) return null;
-  const height = Math.round(bounds.height / scale);
-  const size = { width: target, height };
+export function responsiveMetrics(
+  ready: boolean,
+  bounds: { width: number; height: number },
+  target: { width: number; height: number; dpr: number },
+  mobile: boolean
+) {
+  if (!ready || bounds.width < 1 || bounds.height < 1) return null;
+  const size = { width: target.width, height: target.height };
+  const scale = Math.min(1, bounds.width / size.width, bounds.height / size.height);
+  if (!Number.isFinite(scale) || scale <= 0) return null;
   return {
-    key: [target, height, scale].join(':'),
-    params: { screenPosition: 'desktop' as const, screenSize: size, viewSize: size, deviceScaleFactor: 1, scale }
+    key: [size.width, size.height, target.dpr, mobile, scale].join(':'),
+    params: {
+      screenPosition: mobile ? 'mobile' as const : 'desktop' as const,
+      screenSize: size, viewPosition: { x: 0, y: 0 }, viewSize: size, deviceScaleFactor: target.dpr, scale
+    }
   };
 }

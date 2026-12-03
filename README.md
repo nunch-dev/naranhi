@@ -14,11 +14,30 @@ pnpm start
 | 보기 | 이 버전에서 할 수 있는 일 |
 | --- | --- |
 | 계정 비교 | 주소 하나를 두 화면에 열고 A/B 프로필로 각각 로그인 |
-| 반응형 보기 | 360 / 768 / 1440 CSS px를 한 창에서 비교 |
+| 반응형 보기 | 기기 프리셋으로 최대 8개 화면을 동시에 비교. 5개부터 두 줄 배치 |
+| 폴더블 | 각 화면의 접기·펼치기 또는 두 상태를 한꺼번에 추가 |
 | 화면마다 | 프로필 변경, 뒤로 가기, 개발자 도구, PNG 저장 |
 | 빠른 검증 | **데모 열기** → 왼쪽 결재자·오른쪽 직원으로 로그인 → 왼쪽만 로그아웃 |
 
 주소창은 HTTP/HTTPS를 받는다. 예: `localhost:3000`, `http://devbox:8080`, `https://example.com`. 스킴을 생략하면 localhost와 루프백은 HTTP, 나머지는 HTTPS를 사용한다. 앱이 자체 제공하는 데모는 루프백의 임의 포트에만 열리며 실제 계정이나 회사 서버를 쓰지 않는다.
+
+## 기기 프리셋과 브라우저 버전
+
+- **반응형 보기 → 기기 프리셋 → 화면 추가.** 휴대폰, 태블릿, 노트북, 데스크톱과 폴더블을 섞어 최대 8개를 열 수 있다. 화면 폭과 높이는 페이지의 CSS 뷰포트 기준이다.
+- **접힘·펼침 함께**는 기존 화면을 바꾸지 않고 두 상태를 추가한다. 카드 안의 **접기/펼치기**는 현재 페이지를 다시 열지 않고 뷰포트만 바꾼다.
+- Galaxy Fold 1세대부터 Z Fold8 / Fold8 Ultra, Special Edition, TriFold와 iPhone Duo 및 Surface Duo 프리셋을 제공한다. 폴더블 수치는 [삼성 기기 사양](https://www.samsungmobilepress.com/articles/galaxy-z-fold8-ultra-fold8-flip8-perfected-every-way-living), [Apple iPhone Duo 사양](https://www.apple.com/iphone-duo/specs/) 등을 기준으로 환산한 **테스트용 근사치**다. OS 배율·주소창에 따라 실기기 CSS 크기는 달라진다. 힌지 간격·자세 감지 API·반쯤 접기·실제 Safari/삼성 인터넷은 재현하지 않는다.
+- 상단에 실행 중인 Chromium 버전이 표시된다. 기기 프리셋이 브라우저 엔진이나 버전을 바꾸지는 않는다.
+
+### 실제 엔진과 폴리필 비교 (선택 설치)
+
+```sh
+pnpm add -D playwright
+pnpm exec playwright install chromium firefox webkit
+pnpm compat --engines chromium,firefox,webkit
+pnpm compat --engines chromium,webkit --fixture ./probe.html --json
+```
+
+실제로 실행된 엔진 버전과 JS·CSS 기능 지원 여부를 출력한다. 로컬 HTML에 인라인 폴리필을 넣으면 적용 전후가 비교된다. 테스트 페이지에서 외부 요청은 차단하므로 CDN 스크립트는 로드되지 않는다. 선택한 Playwright 패키지에 묶인 엔진이 실행되며, 임의의 구버전을 자동으로 내려받지는 않는다. 특정 Chrome 버전이 필요하면 [Chrome for Testing](https://developer.chrome.com/docs/automation-and-testing) 실행 파일을 준비해 `pnpm compat --engines chrome-binary --chrome-executable "/절대/경로/Chrome"`으로 실행한다. [Playwright WebKit](https://playwright.dev/docs/browsers)은 iOS Safari 실기기 결과가 아니다.
 
 ## 검증
 
@@ -28,7 +47,7 @@ pnpm run build
 pnpm run test:desktop
 ```
 
-첫 명령은 URL 정책, 프로필 구분과 레이아웃 계산을 검증한다. 데스크톱 검증은 실제 Electron과 GUI 환경이 필요하다. 임시 Electron 프로필에서 로그인/로그아웃, 쿠키·로컬 스토리지 분리, 공유 모드, 창 리사이즈 전후 CSS 뷰포트를 검사한다.
+첫 명령은 URL 정책, 프로필 구분과 레이아웃 계산을 검증한다. 데스크톱 검증은 실제 Electron과 GUI 환경이 필요하다. 임시 Electron 프로필에서 로그인/로그아웃, 쿠키·로컬 스토리지 분리, 공유 모드, 창 리사이즈 전후 CSS 뷰포트, 8개 프리셋 추가·제거, 폴더블 전환을 검사한다.
 
 ## 경계와 다음 단계
 

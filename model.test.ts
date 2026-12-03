@@ -22,12 +22,22 @@ test('profiles isolate named storage; guest has no disk partition', () => {
   assert.match(partition('shared'), /^persist:/);
   assert.doesNotMatch(partition('guest'), /^persist:/);
 });
-test('layout is disjoint and retains CSS breakpoint widths', () => {
-  for (const size of [900, 1200, 1800]) {
-    const panes = layout(size, 780, 'responsive');
-    assert.deepEqual(panes.map(p => p.target), [360, 768, 1440]);
-    for (let i = 1; i < panes.length; i++) assert.equal(panes[i].bounds.x - panes[i-1].bounds.x - panes[i-1].bounds.width, 12);
-    assert.equal(panes[2].bounds.x + panes[2].bounds.width, size - 16);
+test('up to eight panes stay inside the window and never overlap', () => {
+  for (const [width, height] of [[850, 550], [1200, 780], [1800, 1000]]) {
+    for (let count = 1; count <= 8; count++) {
+      const panes = layout(width, height, count);
+      assert.equal(panes.length, count);
+      assert.equal(new Set(panes.map(p => p.y)).size, count <= 4 ? 1 : 2);
+      for (let i = 0; i < panes.length; i++) {
+        const a = panes[i];
+        assert.ok(a.width > 0 && a.height > 0);
+        assert.ok(a.x >= 16 && a.x + a.width <= width - 16);
+        assert.ok(a.y >= 207 && a.y + a.height <= height - 16);
+        for (const b of panes.slice(i + 1)) {
+          assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+        }
+      }
+    }
   }
 });
 
@@ -49,12 +59,14 @@ test('loopback fixture serves distinct simulated roles and logout', async () => 
 });
 
 
-test('responsive emulation waits for a rendered document and valid bounds', () => {
-  const { bounds, target, scale } = layout(1200, 780, 'responsive')[0];
-  assert.equal(responsiveMetrics(false, bounds, target, scale), null);
-  assert.equal(responsiveMetrics(true, { ...bounds, height: 0 }, target, scale), null);
-  assert.equal(responsiveMetrics(true, bounds, target, 0), null);
-  const applied = responsiveMetrics(true, bounds, target, scale);
-  assert.equal(applied?.params.viewSize.width, 360);
-  assert.equal(applied?.params.scale, scale);
+test('responsive metrics wait for rendering and fit without changing CSS dimensions', () => {
+  const pane = layout(1200, 780, 8)[0];
+  const phone = { width: 360, height: 800, dpr: 3 };
+  assert.equal(responsiveMetrics(false, pane, phone, true), null);
+  assert.equal(responsiveMetrics(true, { ...pane, height: 0 }, phone, true), null);
+  const applied = responsiveMetrics(true, pane, phone, true)!;
+  assert.deepEqual(applied.params.viewSize, { width: 360, height: 800 });
+  assert.equal(applied.params.deviceScaleFactor, 3);
+  assert.equal(applied.params.screenPosition, 'mobile');
+  assert.ok(applied.params.scale * 360 <= pane.width + 1e-9 && applied.params.scale * 800 <= pane.height + 1e-9);
 });
