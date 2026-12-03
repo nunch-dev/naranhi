@@ -42,7 +42,8 @@ function pageKey(raw: string): string | undefined {
   try {
     const url = new URL(raw);
     if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return;
-    return url.origin + url.pathname + url.search;
+    // Hash routers can expose different forms at the same pathname.
+    return url.href;
   } catch { return; }
 }
 

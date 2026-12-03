@@ -16,7 +16,8 @@ test('picker validates field descriptions, value size, and an exact HTTP(S) page
   assert.equal(validPickValue('x'.repeat(2048)), true);
   assert.equal(validPickValue('x'.repeat(2049)), false);
   assert.equal(validPickValue('a\u0000b'), false);
-  assert.equal(samePickPage(appPage, appPage + '#section'), true);
+  assert.equal(samePickPage(appPage, appPage + '#section'), false);
+  assert.equal(samePickPage(appPage + '#/search', appPage + '#/search'), true);
   assert.equal(samePickPage(appPage, 'https://example.org/store?q=3'), false);
   assert.equal(samePickPage(appPage, 'https://example.org/other?q=2'), false);
   assert.equal(samePickPage(appPage, 'https://other.example.org/store?q=2'), false);
@@ -169,4 +170,23 @@ test('Hangul composition mirrors only once the input is committed', () => {
   input.value = '한글';
   emit('compositionend', input);
   assert.deepEqual(received().at(-1), ['picker:input', { value: '한글' }]);
+});
+
+
+test('matching inputs on separate hash routes neither relay nor receive text', () => {
+  const { ipc, received, emit, window, MockInput } = mock();
+  const input = new MockInput({ id: 'query' });
+  const field = { kind: 'id', key: 'query', tag: 'input' };
+  const scope = appPage + '#/search';
+  window.location.href = appPage + '#/orders';
+  ipc.get('picker:config')?.({}, { url: scope, phase: 'active', field });
+  assert.deepEqual(received().at(-1), ['picker:match', false]);
+  input.value = 'orders';
+  emit('input', input);
+  assert.equal(received().filter(([channel]) => channel === 'picker:input').length, 0);
+  ipc.get('picker:apply')?.({}, { url: scope, field, value: 'search' });
+  assert.equal(input.content, 'orders');
+  window.location.href = scope;
+  ipc.get('picker:config')?.({}, { url: scope, phase: 'active', field });
+  assert.deepEqual(received().at(-1), ['picker:match', true]);
 });
