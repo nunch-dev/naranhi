@@ -47,3 +47,13 @@ export function layout(width: number, height: number, mode: Mode) {
     return { bounds, target, scale: Math.min(1, w / target) };
   });
 }
+
+export function responsiveMetrics(ready: boolean, bounds: {width: number; height: number}, target: number, scale: number) {
+  if (!ready || bounds.width < 1 || bounds.height < 1 || !Number.isFinite(scale) || scale <= 0) return null;
+  const height = Math.round(bounds.height / scale);
+  const size = { width: target, height };
+  return {
+    key: [target, height, scale].join(':'),
+    params: { screenPosition: 'desktop' as const, screenSize: size, viewSize: size, deviceScaleFactor: 1, scale }
+  };
+}

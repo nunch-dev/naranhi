@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { layout, partition, profiles, safeNavigation, webURL } from './model.ts';
+import { layout, partition, profiles, responsiveMetrics, safeNavigation, webURL } from './model.ts';
 import type { Mode, Profile } from './model.ts';
 import { startDemo } from './demo.ts';
 
@@ -13,7 +13,7 @@ if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa
 const shellURL = new URL('../shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { view: WebContentsView; profile: Profile; error: string };
+type Pane = { view: WebContentsView; profile: Profile; error: string; ready: boolean; appliedMetrics?: string };
 let win: BaseWindow, ui: WebContentsView;
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
@@ -34,11 +34,27 @@ function getSession(profile: Profile) {
 }
 function make(profile: Profile): Pane {
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile) } });
-  const p = { view, profile, error: '' };
+  const p: Pane = { view, profile, error: '', ready: false };
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('will-navigate', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
   view.webContents.on('will-redirect', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
+  view.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      p.ready = false;
+      p.appliedMetrics = undefined;
+    }
+  });
   view.webContents.on('did-start-loading', () => { p.error = ''; state(); });
+  view.webContents.on('dom-ready', () => {
+    p.ready = true;
+    if (active.includes(p)) bounds();
+  });
+  view.webContents.on('render-process-gone', () => {
+    p.ready = false;
+    p.appliedMetrics = undefined;
+    p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
+    state();
+  });
   view.webContents.on('did-stop-loading', state);
   view.webContents.on('did-fail-load', (_event, code, description, _target, isMainFrame) => {
     if (isMainFrame && code !== -3) { p.error = description; state(); }
@@ -61,29 +77,27 @@ function bounds() {
     const p = active[i];
     if (!p) return;
     p.view.setBounds(rect);
-    if (mode === 'responsive') {
-      const logicalHeight = Math.round(rect.height / scale);
-      p.view.webContents.enableDeviceEmulation({
-        screenPosition: 'desktop',
-        screenSize: { width: target, height: logicalHeight },
-        viewSize: { width: target, height: logicalHeight },
-        deviceScaleFactor: 1,
-        scale
-      });
-    }
+    // Electron's native method requires a live render-widget view; a newly
+    // attached WebContentsView does not have one until its document is ready.
+    const contents = p.view.webContents;
+    if (mode !== 'responsive' || contents.isDestroyed() || contents.isCrashed()) return;
+    const metrics = responsiveMetrics(p.ready, rect, target, scale);
+    if (!metrics || p.appliedMetrics === metrics.key) return;
+    contents.enableDeviceEmulation(metrics.params);
+    p.appliedMetrics = metrics.key;
   });
 }
 function closePane(p: Pane) {
   win.contentView.removeChildView(p.view);
   p.view.webContents.close();
 }
-function rebuild(navigate = true) {
+function rebuild() {
   const old = active; active = [];
   old.forEach(closePane);
   active = selected[mode].map(make);
   active.forEach(p => win.contentView.addChildView(p.view));
   bounds();
-  if (navigate && url) active.forEach(p => void load(p, url));
+  if (url) active.forEach(p => void load(p, url));
   state();
 }
 async function load(p: Pane, target: string) {
@@ -157,6 +171,18 @@ function createWindow() {
 async function verifyDesktop() {
   const assert = (await import('node:assert/strict')).default;
   if (!demo) throw new Error('Demo missing');
+  if (ui.webContents.isLoading()) await new Promise<void>(resolve => ui.webContents.once('did-finish-load', () => resolve()));
+  const choose = async (tab: Mode) => {
+    await ui.webContents.executeJavaScript(
+      'document.querySelector("[data-mode=' + tab + ']").click()'
+    );
+    for (let i = 0; i < 100 && mode !== tab; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(mode, tab, 'Toolbar mode switch must reach the main process');
+  };
+  await choose('responsive');
+  assert.equal(active.length, 3);
+  assert.ok(active.every(p => !p.appliedMetrics), 'Blank panes must not try to emulate an uninitialized renderer');
+  await choose('sessions');
   url = demo.url;
   const loaded = (p: Pane) => new Promise<void>(resolve => p.view.webContents.once('did-finish-load', () => resolve()));
   const sign = async (p: Pane, index: number) => {
@@ -175,8 +201,9 @@ async function verifyDesktop() {
   await load(active[1], url);
   assert.equal(await role(active[0]), '로그인 안 됨');
   assert.equal(await role(active[1]), '일반 직원');
-  mode = 'responsive'; rebuild(false);
-  await Promise.all(active.map(p => load(p, url)));
+  await choose('responsive');
+  for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(active.every(p => p.appliedMetrics), 'All loaded responsive panes must apply their metrics');
   for (const size of [1320, 990]) {
     win.setSize(size, 750); bounds();
     const measured = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('({width: innerWidth, compact: matchMedia("(max-width: 767px)").matches})')));
@@ -186,7 +213,11 @@ async function verifyDesktop() {
   await sign(active[0], 0);
   await load(active[1], url);
   assert.equal(await role(active[1]), '결재자');
-  console.log('Desktop verification passed: two sessions, logout, localStorage, shared session, responsive breakpoint on resize');
+  await choose('sessions');
+  await choose('responsive');
+  for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(active.every(p => p.appliedMetrics), 'Switching again must recreate usable responsive panes');
+  console.log('Desktop verification passed: blank and loaded mode switches, session isolation, shared session, and CSS widths after resize');
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => demo?.close());

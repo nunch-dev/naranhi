@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { webURL, partition, layout, safeNavigation } from './model.ts';
+import { webURL, partition, layout, responsiveMetrics, safeNavigation } from './model.ts';
 
 test('hostnames, IDNs, custom ports and loopback are accepted', () => {
   assert.equal(webURL('example.com/path'), 'https://example.com/path');
@@ -46,4 +46,15 @@ test('loopback fixture serves distinct simulated roles and logout', async () => 
     const logout = await fetch(new URL('/logout', server.url), { method: 'POST', redirect: 'manual' });
     assert.match(logout.headers.get('set-cookie') ?? '', /Max-Age=0/);
   } finally { server.close(); }
+});
+
+
+test('responsive emulation waits for a rendered document and valid bounds', () => {
+  const { bounds, target, scale } = layout(1200, 780, 'responsive')[0];
+  assert.equal(responsiveMetrics(false, bounds, target, scale), null);
+  assert.equal(responsiveMetrics(true, { ...bounds, height: 0 }, target, scale), null);
+  assert.equal(responsiveMetrics(true, bounds, target, 0), null);
+  const applied = responsiveMetrics(true, bounds, target, scale);
+  assert.equal(applied?.params.viewSize.width, 360);
+  assert.equal(applied?.params.scale, scale);
 });
