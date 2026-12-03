@@ -43,34 +43,43 @@ const addressSubmit = byId('address-submit') as HTMLButtonElement;
 let comparing = false;
 let safariSetupBusy = false;
 const safariSetup = byId('safari-setup') as HTMLButtonElement;
+const safariCheck = byId('safari-check') as HTMLButtonElement;
 const setupNote = byId('safari-setup-note');
-async function setupSafari() {
+function updateSafariButtons() {
+  safariSetup.disabled = safariCheck.disabled = comparing || safariSetupBusy;
+  addressSubmit.disabled = shownState?.mode === 'compat' && (comparing || safariSetupBusy);
+}
+async function setupSafari(enable: boolean) {
   if (safariSetupBusy || comparing) return;
   safariSetupBusy = true;
-  safariSetup.disabled = addressSubmit.disabled = true;
+  updateSafariButtons();
   setupNote.hidden = false;
   setupNote.classList.remove('compare-warning');
-  setupNote.textContent = 'macOS 인증 창이 뜨면 그 창에서 승인해 주세요.';
+  setupNote.textContent = enable ? 'macOS 인증이 필요하면 먼저 승인해 주세요. 그다음 Safari 연결을 확인해요.' : 'Safari 테스트 창을 열어 연결을 확인하고 있어요.';
   try {
-    const result = await window.pane.command('safari-webdriver-setup');
-    if (result === 'configured') {
-      setupNote.textContent = '설정 명령을 마쳤어요. 비교 실행으로 Safari 연결을 확인해 주세요.';
-    } else if (result === 'cancelled') {
-      setupNote.textContent = 'Safari 자동화 설정을 취소했어요.';
+    const result = await window.pane.command(enable ? 'safari-webdriver-setup' : 'safari-webdriver-check') as {
+      status: string; version?: string; reason?: string; closed?: boolean;
+    };
+    if (result.status === 'connected') {
+      setupNote.textContent = 'Safari' + (result.version ? ' ' + result.version : '') + ' 연결 확인 완료.' +
+        (result.closed ? ' 테스트 창은 자동으로 닫았어요.' : ' 테스트 창 종료는 확인하지 못했어요.');
+    } else if (result.status === 'cancelled') {
+      setupNote.textContent = 'Safari 설정 또는 연결 확인을 취소했어요.';
     } else {
       setupNote.classList.add('compare-warning');
-      setupNote.textContent = '자동 설정을 완료하지 못했어요. Safari의 개발자 → 개발자 설정 → 원격 자동화 허용을 확인해 주세요.';
+      setupNote.textContent = result.reason ??
+        '자동 설정을 완료하지 못했어요. Safari의 개발자 → 개발자 설정 → 원격 자동화 허용을 확인해 주세요.';
     }
   } catch {
     setupNote.classList.add('compare-warning');
-    setupNote.textContent = 'Safari 자동화 설정을 시작하지 못했어요.';
+    setupNote.textContent = 'Safari 연결 확인을 시작하지 못했어요.';
   } finally {
     safariSetupBusy = false;
-    safariSetup.disabled = comparing;
-    addressSubmit.disabled = shownState?.mode === 'compat' && comparing;
+    updateSafariButtons();
   }
 }
-safariSetup.onclick = () => void setupSafari();
+safariSetup.onclick = () => void setupSafari(true);
+safariCheck.onclick = () => void setupSafari(false);
 let compareAddress: string | undefined;
 function compareResults(result: Comparison) {
   const results = byId('compare-results');
@@ -126,7 +135,7 @@ function compareResults(result: Comparison) {
 async function compareNow() {
   if (comparing || safariSetupBusy) return;
   comparing = true;
-  addressSubmit.disabled = safariSetup.disabled = true;
+  updateSafariButtons();
   byId('compare-results').replaceChildren();
   byId('compare-features').hidden = true;
   byId('compare-note').textContent = '두 브라우저를 열어 검사하고 있어요. Safari 창이 열릴 수 있어요.';
@@ -140,7 +149,7 @@ async function compareNow() {
     byId('compare-note').textContent = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : '검사를 시작하지 못했어요.';
   } finally {
     comparing = false;
-    addressSubmit.disabled = safariSetup.disabled = safariSetupBusy;
+    updateSafariButtons();
   }
 }
 
@@ -424,9 +433,8 @@ function render(state: PaneState) {
   panes.hidden = compat;
   canvas.classList.toggle('compat', compat);
   addressSubmit.textContent = compat ? '비교 실행' : '모두 열기';
-  addressSubmit.disabled = compat && (comparing || safariSetupBusy);
-  safariSetup.hidden = !state.safariSetupAvailable;
-  safariSetup.disabled = comparing || safariSetupBusy;
+  safariSetup.hidden = safariCheck.hidden = !state.safariSetupAvailable;
+  updateSafariButtons();
   (byId('refresh') as HTMLButtonElement).disabled = compat;
   if (!preset.options.length) {
     const groups = new Map<string, HTMLOptGroupElement>();

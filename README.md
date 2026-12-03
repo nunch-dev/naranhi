@@ -37,7 +37,7 @@ pnpm start
 
 1. **호환성 검사** 탭에서 주소와 화면 크기를 고르고 **비교 실행**을 누른다.
 2. 실제 설치된 Google Chrome과 macOS Safari가 각각 열리고 캡처, 실행 버전, 실제 CSS 화면 크기, 페이지에서 관측된 웹 기능이 표시된다. Chrome은 임시 프로필로 실행한다. Safari는 WebDriver 검사 창이 열릴 수 있다.
-3. Safari의 최초 설정은 **호환성 검사 → Safari 자동화 설정**에서 시작한다. **macOS에서 승인**을 누르면 시스템 인증으로 진행한다. 터미널에서 시작해도 비밀번호를 콘솔에서 받지 않으며, 비밀번호는 앱에 전달되지 않는다. 설정은 Safari 전체에 적용되며 [개발자 설정](https://developer.apple.com/documentation/safari-developer-tools/macos-enabling-webdriver)에서 끌 수 있다. 설정 후 비교를 실행해 실제 연결을 확인한다. 한 브라우저가 실패해도 다른 쪽 결과는 표시한다.
+3. Safari의 최초 설정은 **호환성 검사 → Safari 자동화 설정**에서 시작한다. **macOS에서 승인**을 누르면 시스템 인증으로 진행한다. 터미널에서 시작해도 비밀번호를 콘솔에서 받지 않으며, 비밀번호는 앱에 전달되지 않는다. 설정은 Safari 전체에 적용되며 [개발자 설정](https://developer.apple.com/documentation/safari-developer-tools/macos-enabling-webdriver)에서 끌 수 있다. 설정 후 Safari 테스트 창을 잠깐 열어 연결을 확인하고 닫는다. 이미 승인한 경우 **Safari 연결 확인**을 누르면 설정을 다시 변경하지 않고 연결만 확인한다. 한 브라우저가 실패해도 다른 쪽 결과는 표시한다.
 4. **모바일 390 × 844**는 데스크톱 브라우저의 CSS 화면 크기 요청이다. Safari 창이 최소 크기로 제한되면 실제 크기를 표시한다. iOS Safari, 모바일 터치·키보드·주소창은 에뮬레이션하지 않는다. 실제 Safari가 없을 때 WebKit 테스트 빌드를 Safari라고 표시하지 않는다.
 
 ### 개발용 엔진 기능 검사와 폴리필 (선택 설치)

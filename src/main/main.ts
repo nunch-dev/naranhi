@@ -18,7 +18,7 @@ import { parsePickField, samePickPage, validPickValue } from '../shared/picker.t
 import type { PickField } from '../shared/picker.ts';
 import { comparisonInput, runComparison, viewportChoices } from '../compat/compare.ts';
 import { captureChrome } from '../compat/chrome.ts';
-import { captureSafari } from '../compat/safari.ts';
+import { captureSafari, verifySafariConnection } from '../compat/safari.ts';
 import { enableSafariWebDriver } from '../compat/safari-setup.ts';
 
 const verify = process.argv.includes('--verify-desktop');
@@ -257,24 +257,38 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
   }
-  if (action === 'safari-webdriver-setup') {
-    if (mode !== 'compat' || comparison || safariSetupPending) throw new Error('진행 중인 검사를 마친 뒤 Safari 설정을 시작해 주세요.');
+  if (action === 'safari-webdriver-setup' || action === 'safari-webdriver-check') {
+    if (mode !== 'compat' || comparison || safariSetupPending) throw new Error('진행 중인 검사를 마친 뒤 Safari 연결을 확인해 주세요.');
     safariSetupPending = true;
-    return enableSafariWebDriver({
-      confirm: async () => {
-        if (win.isDestroyed() || mode !== 'compat') return false;
-        const response = await dialog.showMessageBox(win, {
-          type: 'warning',
-          title: 'Safari 웹드라이버 설정',
-          message: 'Safari 원격 자동화를 허용할까요?',
-          detail: 'macOS가 관리자 인증을 요청하면 시스템 창에서 승인해 주세요. 터미널이나 Pane Workbench는 비밀번호를 받지 않습니다. 설정은 Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
-          buttons: ['취소', 'macOS에서 승인'],
-          defaultId: 0,
-          cancelId: 0
+    return (async () => {
+      if (action === 'safari-webdriver-setup') {
+        const result = await enableSafariWebDriver({
+          confirm: async () => {
+            if (win.isDestroyed() || mode !== 'compat') return false;
+            const response = await dialog.showMessageBox(win, {
+              type: 'warning',
+              title: 'Safari 웹드라이버 설정',
+              message: 'Safari 원격 자동화를 허용할까요?',
+              detail: 'macOS가 관리자 인증을 요청하면 시스템 창에서 승인해 주세요. 승인 후 Safari 테스트 창을 잠깐 열어 연결을 확인합니다. 설정은 Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
+              buttons: ['취소', 'macOS에서 승인'],
+              defaultId: 0,
+              cancelId: 0
+            });
+            return response.response === 1;
+          }
         });
-        return response.response === 1;
+        if (result !== 'configured') return { status: result };
       }
-    }).finally(() => { safariSetupPending = false; });
+      if (win.isDestroyed() || mode !== 'compat') return { status: 'cancelled' };
+      try {
+        const connection = await verifySafariConnection(AbortSignal.timeout(15_000));
+        return { status: 'connected', ...connection };
+      } catch (error) {
+        const reason = error instanceof Error && error.name !== 'TimeoutError' && error.name !== 'AbortError'
+          ? error.message : 'Safari 테스트 창이 시간 안에 응답하지 않았어요.';
+        return { status: 'not-connected', reason };
+      }
+    })().finally(() => { safariSetupPending = false; });
   }
   if (action === 'compare-browsers') {
     if (mode !== 'compat') throw new Error('호환성 검사 탭에서 실행해 주세요.');

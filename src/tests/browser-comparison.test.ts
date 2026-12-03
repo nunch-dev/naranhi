@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { comparisonInput, correctedWindow, readPageProbe, runComparison, screenshotPNG } from '../compat/compare.ts';
 import { ChromePipe } from '../compat/chrome.ts';
-import { safariSession } from '../compat/safari.ts';
+import { checkSafariSession, classifySafariError, safariSession } from '../compat/safari.ts';
 
 const png = 'iVBORw0KGgoA';
 const site = 'https://example.org/';
@@ -64,4 +64,42 @@ test('a failed browser does not hide the other result or substitute a different 
   }, new AbortController().signal);
   assert.deepEqual(result.map(item => [item.browser, item.ok]), [['Chrome', true], ['Safari', false]]);
   assert.deepEqual(result[1], { browser: 'Safari', ok: false, reason: 'automation off' });
+});
+
+
+test('standalone Safari verification checks a window with no page navigation and cleans up', async () => {
+  const calls: Array<[string, string]> = [];
+  const result = await checkSafariSession(async (path, method) => {
+    calls.push([method, path]);
+    if (path === '/session') return { sessionId: 'test-id', capabilities: { browserVersion: '26.6.2' } };
+    if (path.endsWith('/window')) return 'safari-window';
+  }, new AbortController().signal);
+  assert.deepEqual(result, { version: '26.6.2', closed: true });
+  assert.deepEqual(calls, [['POST','/session'], ['GET','/session/test-id/window'], ['DELETE','/session/test-id']]);
+});
+
+test('Safari startup readiness alone is not a connection, and an absent window still gets cleaned up', async () => {
+  let closed = false;
+  await assert.rejects(checkSafariSession(async (path, method) => {
+    if (path === '/session') return { sessionId: 'test-id' };
+    if (method === 'DELETE') closed = true;
+  }, new AbortController().signal), /테스트 창을 확인하지 못했어요/);
+  assert.ok(closed);
+});
+
+test('Safari differentiates permission denial, occupied session, generic startup and missing window', () => {
+  assert.equal(classifySafariError('session not created','You must enable Allow Remote Automation.').kind, 'permission');
+  assert.equal(classifySafariError('session not created','Another automation session is already in progress.').kind, 'busy');
+  assert.equal(classifySafariError('session not created','Could not connect to Safari.').kind, 'session');
+  assert.equal(classifySafariError('no such window','Window not found.').kind, 'window');
+  assert.doesNotMatch(classifySafariError('session not created','Could not connect to Safari.').message, /승인/);
+});
+
+test('an unconfirmed Safari window cleanup is not reported as closed', async () => {
+  const result = await checkSafariSession(async (path, method) => {
+    if (path === '/session') return { sessionId: 'test-id' };
+    if (path.endsWith('/window')) return 'safari-window';
+    if (method === 'DELETE') throw new Error('driver already exited');
+  }, new AbortController().signal);
+  assert.deepEqual(result, { version: undefined, closed: false });
 });

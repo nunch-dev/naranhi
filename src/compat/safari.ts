@@ -18,13 +18,44 @@ async function localPort(): Promise<number> {
   });
 }
 type Transport = (path: string, method: string, body?: unknown, signal?: AbortSignal) => Promise<unknown>;
-export async function safariSession(request: Transport, url: string, size: Viewport, signal: AbortSignal): Promise<Snapshot> {
+async function openSafariSession(request: Transport, signal: AbortSignal) {
   const opened = await request('/session', 'POST', { capabilities: { alwaysMatch: { browserName: 'safari' } } }, signal) as
     { sessionId?: unknown; capabilities?: { browserVersion?: unknown } };
   if (!opened || typeof opened.sessionId !== 'string' || !/^[\w-]{1,150}$/.test(opened.sessionId)) {
     throw new Error('Safari 자동화 세션을 시작하지 못했어요.');
   }
-  const base = '/session/' + opened.sessionId;
+  const version = opened.capabilities?.browserVersion;
+  return { base: '/session/' + opened.sessionId, version: typeof version === 'string' ? version.slice(0, 80) : undefined };
+}
+
+export async function checkSafariSession(request: Transport, signal: AbortSignal) {
+  const { base, version } = await openSafariSession(request, signal);
+  let closed = false;
+  try {
+    const handle = await request(base + '/window', 'GET', undefined, signal);
+    if (typeof handle !== 'string' || !handle) throw new Error('Safari는 응답했지만 테스트 창을 확인하지 못했어요.');
+  } finally {
+    closed = await request(base, 'DELETE', undefined, AbortSignal.timeout(2500)).then(() => true, () => false);
+  }
+  return { version, closed };
+}
+
+export function classifySafariError(code: unknown, message: unknown) {
+  const details = typeof message === 'string' ? message : '';
+  if (/another (?:webdriver |automation )?session|session.{0,35}(?:in progress|already (?:in use|running|active|exists)|maximum)|only one.{0,30}session|다른.{0,12}세션/i.test(details)) {
+    return { kind: 'busy', message: '다른 Safari 자동화 세션이 사용 중이에요. 해당 검사를 종료한 뒤 다시 확인해 주세요.' } as const;
+  }
+  if (/remote automation|원격 자동화/i.test(details) &&
+      /enable|disabled|off|not (?:allowed|authorized|permitted)|allow remote automation|꺼져|허용/i.test(details)) {
+    return { kind: 'permission', message: 'Safari 원격 자동화가 꺼져 있어요. 앱의 Safari 자동화 설정에서 승인해 주세요.' } as const;
+  }
+  if (code === 'session not created') return { kind: 'session', message: 'Safari가 테스트 세션을 만들지 못했어요. Safari가 열려 있는지 확인한 뒤 다시 연결해 보세요.' } as const;
+  if (code === 'no such window') return { kind: 'window', message: 'Safari 테스트 창이 열리지 않았거나 닫혔어요.' } as const;
+  return { kind: 'generic', message: 'Safari가 검사 명령을 완료하지 못했어요.' } as const;
+}
+
+export async function safariSession(request: Transport, url: string, size: Viewport, signal: AbortSignal): Promise<Snapshot> {
+  const { base, version } = await openSafariSession(request, signal);
   const command = (path: string, method = 'GET', data?: unknown) => request(base + path, method, data, signal);
   const sizeOf = (value: unknown): Viewport | undefined => {
     if (!value || typeof value !== 'object') return;
@@ -56,20 +87,25 @@ export async function safariSession(request: Transport, url: string, size: Viewp
       }
     }
     const png = screenshotPNG(await command('/screenshot'));
-    const version = typeof opened.capabilities?.browserVersion === 'string' ? opened.capabilities.browserVersion : '버전 미확인';
-    return { ...observed, version, png };
+    return { ...observed, version: version ?? '버전 미확인', png };
   } finally {
     await request(base, 'DELETE', undefined, AbortSignal.timeout(2500)).catch(() => {});
   }
 }
-export const captureSafari: CaptureRunner = async (url, size, signal) => {
+async function withSafariDriver<T>(signal: AbortSignal, run: (request: Transport) => Promise<T>): Promise<T> {
   if (process.platform !== 'darwin') throw new Error('실제 Safari 검사는 macOS에서만 가능해요.');
   const port = await localPort();
-  const child = spawn('/usr/bin/safaridriver', ['--port', String(port)], { detached: true, stdio: 'ignore' });
+  const child = spawn('/usr/bin/safaridriver', ['--port', String(port)], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let stopped = false;
+  let exitCode: number | null | undefined;
+  let spawnError: NodeJS.ErrnoException | undefined;
+  let diagnostics = '';
+  const collect = (chunk: Buffer) => { diagnostics = (diagnostics + chunk.toString()).slice(-4096); };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
   const ended = new Promise<void>(resolve => {
-    child.once('error', () => { stopped = true; resolve(); });
-    child.once('exit', () => { stopped = true; resolve(); });
+    child.once('error', error => { spawnError = error; stopped = true; resolve(); });
+    child.once('close', code => { exitCode = code; stopped = true; resolve(); });
   });
   const request: Transport = async (path, method, body, deadline) => {
     const result = await fetch('http://127.0.0.1:' + port + path, {
@@ -79,25 +115,37 @@ export const captureSafari: CaptureRunner = async (url, size, signal) => {
     const json = await result.json() as { value?: unknown };
     if (!result.ok) {
       const details = json.value as { error?: string; message?: string } | undefined;
-      if (details?.error === 'session not created' || /remote automation|enable/i.test(details?.message ?? '')) {
-        throw new Error('앱의 Safari 자동화 설정에서 승인한 뒤 다시 실행해 주세요.');
-      }
-      throw new Error('Safari가 검사 명령을 완료하지 못했어요.');
+      throw new Error(classifySafariError(details?.error, details?.message).message);
     }
     return json.value;
   };
   try {
-    let connected = false;
+    let status: { ready: boolean; message?: string } | undefined;
     for (let attempt = 0; attempt < 30 && !stopped; attempt++) {
       signal.throwIfAborted();
       try {
         const reply = await request('/status', 'GET', undefined, AbortSignal.any([signal, AbortSignal.timeout(500)]));
-        if (reply && typeof reply === 'object' && 'ready' in reply) { connected = true; break; }
+        if (reply && typeof reply === 'object' && 'ready' in reply && typeof reply.ready === 'boolean') {
+          status = reply as { ready: boolean; message?: string };
+          break;
+        }
       } catch { /* the local driver may not have opened its listener yet */ }
       await delay(120, undefined, { signal });
     }
-    if (!connected) throw new Error('Safari 자동화에 연결하지 못했어요. 앱의 Safari 자동화 설정을 먼저 확인해 주세요.');
-    return await safariSession(request, url, size, signal);
+    if (!status) {
+      const diagnosis = classifySafariError(undefined, diagnostics);
+      if (diagnosis.kind === 'permission' || diagnosis.kind === 'busy') throw new Error(diagnosis.message);
+      if (spawnError?.code === 'ENOENT') throw new Error('Safari 테스트 드라이버를 찾지 못했어요.');
+      if (stopped) throw new Error('Safari 테스트 드라이버가 연결 전에 종료됐어요.' + (typeof exitCode === 'number' ? ' (종료 코드 ' + exitCode + ')' : ''));
+      throw new Error('Safari 테스트 드라이버가 시간 안에 연결에 응답하지 않았어요.');
+    }
+    if (!status.ready) {
+      const diagnosis = classifySafariError(undefined, status.message);
+      if (diagnosis.kind === 'busy' || diagnosis.kind === 'permission') throw new Error(diagnosis.message);
+      // A reachable driver is not a verified Safari connection. When /status
+      // gives no specific reason, the new-session request can report one.
+    }
+    return await run(request);
   } finally {
     if (!stopped) {
       child.kill();
@@ -105,4 +153,11 @@ export const captureSafari: CaptureRunner = async (url, size, signal) => {
       if (!stopped) child.kill('SIGKILL');
     }
   }
-};
+}
+
+export const captureSafari: CaptureRunner = (url, size, signal) =>
+  withSafariDriver(signal, request => safariSession(request, url, size, signal));
+
+export function verifySafariConnection(signal: AbortSignal) {
+  return withSafariDriver(signal, request => checkSafariSession(request, signal));
+}
