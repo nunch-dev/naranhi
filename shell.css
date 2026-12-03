@@ -48,3 +48,21 @@ button:disabled,select:disabled { opacity:.45;cursor:default }
 .pane-actions select { min-width:0;max-width:64px }
 .pane-actions button,.pane-actions select { min-height:22px;line-height:1.2 }
 @media(max-width:1110px) { #panes[data-cols="4"] .status { display:none } }
+
+#canvas { position:absolute;inset:160px 0 16px;overflow:hidden }
+#panes { inset:0 16px 0 }
+.pane-card { min-width:0 }
+.frame-preview,.frame-footer { display:none }
+#canvas.responsive { overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain }
+#canvas.responsive #panes { position:relative;inset:auto;display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;padding:0 16px 16px }
+.responsive .pane-card { width:max(184px,var(--preview-width,184px));max-width:100%;flex:none }
+.responsive .frame-preview {
+  display:grid;place-items:center;margin:0 auto;width:var(--preview-width,0px);height:var(--preview-height,0px);
+  background:#0c1425;outline:1px solid var(--stroke);color:var(--muted);font-size:11px;overflow:hidden
+}
+.responsive .frame-footer { display:flex;align-items:center;justify-content:space-between;color:var(--muted);font:11px ui-monospace,monospace;min-height:29px;padding-left:5px }
+.frame-grip { cursor:nwse-resize;touch-action:none;min-height:26px;min-width:28px;padding:0 5px;color:var(--accent) }
+#canvas.dragging { cursor:nwse-resize;user-select:none;overflow-anchor:none }
+#canvas.responsive { scroll-snap-type:y proximity }
+#canvas.responsive .pane-card { scroll-snap-align:start }
+#canvas.responsive.dragging { scroll-snap-type:none }

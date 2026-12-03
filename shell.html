@@ -30,9 +30,10 @@
     <button type="button" id="add-pair" disabled>접힘·펼침 함께</button>
     <span id="pane-count"></span>
   </section>
-  <section id="panes" aria-label="화면별 도구"></section>
+  <div id="canvas"><section id="panes" aria-label="화면별 도구"></section></div>
   <template id="pane-tools">
-    <article class="pane-tools">
+    <article class="pane-card">
+      <div class="pane-tools">
       <div class="pane-heading"><strong class="device"></strong><span class="metrics"></span></div>
       <div class="pane-actions">
       <select aria-label="로그인 프로필">
@@ -47,6 +48,12 @@
       <button type="button" data-action="posture" hidden>펼치기</button>
       <button type="button" data-action="device-remove" aria-label="화면 제거" title="화면 제거" hidden>×</button>
       <span class="status"></span>
+      </div>
+      </div>
+      <div class="frame-preview" aria-hidden="true"><span>미리보기</span></div>
+      <div class="frame-footer">
+        <span class="frame-scale"></span>
+        <button class="frame-grip" type="button" aria-label="프레임 크기 조절" title="드래그 또는 방향키로 조절 · 더블클릭으로 초기화">◢</button>
       </div>
     </article>
   </template>
