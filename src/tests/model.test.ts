@@ -32,7 +32,7 @@ test('up to eight panes stay inside the window and never overlap', () => {
         const a = panes[i];
         assert.ok(a.width > 0 && a.height > 0);
         assert.ok(a.x >= 16 && a.x + a.width <= width - 16);
-        assert.ok(a.y >= 207 && a.y + a.height <= height - 16);
+        assert.ok(a.y >= 183 && a.y + a.height <= height - 16);
         for (const b of panes.slice(i + 1)) {
           assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
         }

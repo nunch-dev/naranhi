@@ -28,7 +28,7 @@ test('light theme preserves legibility on chrome, canvas, address field and prim
   }
 });
 test('browser bars and card toolbar stay aligned with native view bounds', () => {
-  const top = ['tabs-height','address-height','notice-height','tray-height'].reduce((sum, key) => sum + parseInt(token(key), 10), 0);
+  const top = ['tabs-height','address-height','tray-height'].reduce((sum, key) => sum + parseInt(token(key), 10), 0);
   assert.equal(top, paneGrid.top);
   assert.equal(parseInt(token('pane-tools-height'), 10), paneGrid.toolsHeight);
 });

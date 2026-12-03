@@ -405,10 +405,8 @@ let shownState: PaneState | undefined;
 async function command(action: string, arg?: unknown, extra?: unknown) {
   try {
     notice.textContent = '';
-    notice.dataset.error = 'false';
     await window.pane.command(action, arg, extra);
   } catch (error) {
-    notice.dataset.error = 'true';
     notice.textContent = (error instanceof Error ? error.message : '요청을 완료하지 못했어요.').replace(/^.*?Error: /, '');
   }
 }

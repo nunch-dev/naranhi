@@ -3,7 +3,6 @@
   font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
   --tabs-height: 46px;
   --address-height: 48px;
-  --notice-height: 24px;
   --tray-height: 42px;
   --pane-tools-height: 47px;
   --tabs: #dce6f5;
@@ -80,10 +79,9 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 #address .primary:hover { background: #084bb6 }
 
 #notice {
-  display: flex; align-items: center; margin: 0; padding: 0 16px; height: var(--notice-height);
-  background: var(--surface); color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden;
+  max-width: 45%; color: var(--error); font-size: 12px;
 }
-#notice[data-error="true"] { color: var(--error) }
+#notice:empty { display: none }
 #preset-tray {
   height: var(--tray-height); display: flex; align-items: center; gap: 6px;
   padding: 0 16px; border-bottom: 1px solid var(--stroke); background: var(--surface);
@@ -148,7 +146,7 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 @media (max-width: 920px) { .tray-meta { display: none } }
 
 #canvas {
-  position: absolute; inset: calc(var(--tabs-height) + var(--address-height) + var(--notice-height) + var(--tray-height)) 0 16px;
+  position: absolute; inset: calc(var(--tabs-height) + var(--address-height) + var(--tray-height)) 0 16px;
   overflow: hidden; background: var(--canvas);
 }
 #panes {
@@ -176,7 +174,7 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 .frame-empty .icon { width: 24px; height: 24px; color: var(--accent) }
 .frame-footer, .frame-reorder { display: none }
 
-#canvas.responsive { overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-padding-inline: 16px; scroll-snap-type: x proximity }
+#canvas.responsive { margin-top: 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-padding-inline: 16px; scroll-snap-type: x proximity }
 #canvas.responsive #panes {
   position: relative; inset: auto; display: flex; flex-wrap: nowrap; align-items: flex-start;
   gap: 14px; width: max-content; padding: 0 16px 8px;
