@@ -12,26 +12,29 @@ import type { FrameRect } from '../shared/frames.ts';
 import { startDemo } from './demo.ts';
 import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
-import { makeFieldScript, validateFieldSync } from '../shared/field-sync.ts';
-import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from '../shared/mirror.ts';
-import { parsePickField, samePickPage, validPickValue } from '../shared/picker.ts';
-import type { PickField } from '../shared/picker.ts';
+import { actionRecipients, actionPage, sameActionPage, parsePaneAction, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
 const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
-const mirrorPreload = fileURLToPath(new URL('../preload/mirror-preload.cjs', import.meta.url));
+const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { id: string; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string };
+type Pane = { id: string; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; rendererNavigation?: boolean };
 let win: BaseWindow, ui: WebContentsView;
 let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
-let mirroredPage: string | undefined;
-let picker: { phase: 'picking' } | { phase: 'active'; url: string; field: PickField; source: string } | undefined;
-const pickerMatches = new Set<string>();
+// Responsive frames show one profile at several sizes. The leader is the frame
+// the user last touched; the others replay its actions and follow its address.
+type ActionSync = {
+  id: string; origin: string; leader: string;
+  // A leader commit waiting to be copied once the leader settles.
+  follow?: { newDocument: boolean; timer: NodeJS.Timeout };
+  leaderMutations: Map<string, number>; replayedAt: Map<string, number>;
+};
+let actionSync: ActionSync | undefined;
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
 type Selection = { id: string; profile: Profile; device?: DeviceChoice };
 const selected: Record<Mode, Selection[]> = {
@@ -46,39 +49,46 @@ function getSession(profile: Profile) {
     ses.setPermissionCheckHandler(() => false);
     ses.setPermissionRequestHandler((_contents, _permission, done) => done(false));
     ses.on('will-download', event => event.preventDefault());
+    ses.webRequest.onBeforeRequest((details, done) => done({ cancel: repeatedFollowerMutation(details) }));
     protectedProfiles.add(profile);
   }
   return ses;
 }
 function make({ id, profile, device }: Selection): Pane {
-  const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: mirrorPreload } });
+  const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
   const p: Pane = { id, view, profile, device, error: '', ready: false };
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  view.webContents.on('will-navigate', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
+  view.webContents.on('will-navigate', (event) => {
+    // A follower takes documents only from the leader, so a replayed link or
+    // form submission never runs twice.
+    if (!safeNavigation(event.url) || (actionSync && actionSync.leader !== p.id && active.includes(p))) event.preventDefault();
+    else p.rendererNavigation = true;
+  });
   view.webContents.on('will-redirect', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
   view.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) {
       p.ready = false;
       p.appliedMetrics = undefined;
-      pickerMatches.delete(p.id);
-      if (picker?.phase === 'active' && picker.source === p.id &&
-          !samePickPage(picker.url, details.url)) setPicker(undefined);
     }
   });
-  view.webContents.on('did-navigate-in-page', (_event, address, isMainFrame) => {
-    if (!isMainFrame || !active.includes(p) || !picker) return;
-    if (picker.phase === 'active' && samePickPage(picker.url, address)) return;
-    pickerMatches.delete(p.id);
-    if (picker.phase === 'active' && picker.source === p.id) setPicker(undefined);
-    else configurePicker(p);
+  view.webContents.on('did-navigate-in-page', (_event, _address, isMainFrame) => {
+    if (!isMainFrame || !active.includes(p) || !actionSync) return;
+    configureActionSync(p);
+    if (actionSync.leader === p.id) queueFollow(actionSync, false);
     state();
+  });
+  view.webContents.on('did-navigate', () => {
+    // Only the page itself can produce a document the followers could not
+    // reach; a document the app opened in every frame is not reopened.
+    const newDocument = Boolean(p.rendererNavigation);
+    p.rendererNavigation = false;
+    if (actionSync?.leader === p.id) queueFollow(actionSync, newDocument);
   });
   view.webContents.on('did-start-loading', () => { p.error = ''; state(); });
   view.webContents.on('dom-ready', () => {
     p.ready = true;
     if (active.includes(p)) {
-      configureMirror(p);
-      configurePicker(p);
+      configureActionSync(p);
       bounds();
       state();
     }
@@ -86,30 +96,37 @@ function make({ id, profile, device }: Selection): Pane {
   view.webContents.on('render-process-gone', () => {
     p.ready = false;
     p.appliedMetrics = undefined;
-    pickerMatches.delete(p.id);
-    if (picker?.phase === 'active' && picker.source === p.id) setPicker(undefined);
     p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
     state();
   });
-  view.webContents.on('did-stop-loading', state);
+  view.webContents.on('did-stop-loading', () => {
+    if (actionSync?.leader === p.id && actionSync.follow) queueFollow(actionSync, false);
+    state();
+  });
   view.webContents.on('did-fail-load', (_event, code, description, _target, isMainFrame) => {
     if (isMainFrame && code !== -3) { p.error = description; state(); }
   });
   return p;
 }
+function readyWebPanes() {
+  return active.filter(p => p.ready && !p.view.webContents.isDestroyed() && !p.view.webContents.isCrashed());
+}
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
+  const reference = actionSync && active.find(p => p.id === actionSync?.leader);
   ui.webContents.send('pane:state', {
-    mode, url, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
-      active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL())),
-    pickerPhase: picker?.phase ?? 'off', pickerCount: pickerMatches.size,
-    mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
+    mode, url,
+    actionEnabled: Boolean(actionSync),
+    actionAddress: actionSync && reference && followableActionURL(reference.view.webContents.getURL(), actionSync.origin),
+    chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
     presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, foldable: !!p.open })),
     items: active.map(p => {
       const preset = findDevice(p.device?.id);
       const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
+      const navigation = actionSync && reference && frameNavigation(actionSync, p, reference);
       return {
-        id: p.id, profile: p.profile, pickerMatch: pickerMatches.has(p.id), status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
+        id: p.id, profile: p.profile, navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
+        status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
         preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen }
       };
     })
@@ -169,7 +186,6 @@ function mount(p: Pane) {
   win.contentView.addChildView(p.view);
 }
 function closePane(p: Pane) {
-  pickerMatches.delete(p.id);
   win.contentView.removeChildView(p.view);
   p.view.webContents.close();
 }
@@ -180,84 +196,118 @@ function rebuild() {
   frameScene = undefined;
   active.forEach(mount);
   bounds();
+  syncResponsive();
   if (url) active.forEach(p => void load(p, url));
   state();
 }
 async function load(p: Pane, target: string) {
   try { await p.view.webContents.loadURL(target); } catch { /* did-fail-load reports main frame errors */ }
 }
-function configureMirror(p: Pane) {
+function configureActionSync(p: Pane) {
   const contents = p.view.webContents;
-  if (!contents.isDestroyed()) {
-    contents.send('mirror:config', Boolean(mode === 'responsive' && mirroredPage && sameMirrorPage(mirroredPage, contents.getURL())));
+  if (contents.isDestroyed() || contents.isCrashed() || !p.ready) return;
+  const scope = actionSync;
+  contents.send('action-sync:config', scope && actionPage(contents.getURL())?.origin === scope.origin
+    ? { id: scope.id, origin: scope.origin } : null);
+}
+
+function scopedSender(e: IpcMainEvent, id: unknown, page: unknown) {
+  const scope = actionSync, frame = e.senderFrame;
+  if (!scope || id !== scope.id || typeof page !== 'string' ||
+      actionPage(page)?.origin !== scope.origin || !frame || frame !== e.sender.mainFrame ||
+      frame.url !== page || e.sender.getURL() !== page) return;
+  const pane = active.find(p => p.ready && p.view.webContents === e.sender);
+  if (pane) return { scope, pane, page };
+}
+function frameNavigation(scope: ActionSync, pane: Pane, reference: Pane) {
+  if (pane === reference) return;
+  const contents = pane.view.webContents;
+  const leader = reference.view.webContents;
+  if (contents.isDestroyed() || contents.isCrashed() || leader.isDestroyed() || leader.isCrashed()) return;
+  return { origin: scope.origin, current: contents.getURL(), reference: leader.getURL(),
+    loading: contents.isLoadingMainFrame() || leader.isLoadingMainFrame() };
+}
+function startActionFrom(scope: ActionSync, pane: Pane) {
+  if (scope.leader === pane.id || actionPage(pane.view.webContents.getURL())?.origin !== scope.origin) return;
+  scope.leader = pane.id;
+  clearTimeout(scope.follow?.timer);
+  scope.follow = undefined;
+  state();
+}
+function relayIntent(e: IpcMainEvent, id: unknown, page: unknown) {
+  const sender = scopedSender(e, id, page);
+  if (sender) startActionFrom(sender.scope, sender.pane);
+}
+function relayAction(e: IpcMainEvent, id: unknown, page: unknown, raw: unknown) {
+  const sender = scopedSender(e, id, page);
+  const event = parsePaneAction(raw);
+  if (!sender || !event) return;
+  const { scope, pane, page: sourcePage } = sender;
+  startActionFrom(scope, pane);
+  const peers = readyWebPanes().filter(p => p !== pane && sameActionPage(sourcePage, p.view.webContents.getURL()))
+    .map(p => ({ pane: p, partition: partition(p.profile) }));
+  const { recipients } = actionRecipients(event, partition(pane.profile), peers);
+  const now = Date.now();
+  for (const { pane: recipient } of recipients) {
+    if (event.kind !== 'input') scope.replayedAt.set(recipient.id, now);
+    recipient.view.webContents.send('action-sync:apply', scope.id, sourcePage, event);
   }
 }
-function setMirror(page: string | undefined) {
-  mirroredPage = page;
-  active.forEach(configureMirror);
-}
-function mirrorEvent(e: IpcMainEvent, raw: unknown) {
-  if (mode !== 'responsive' || !mirroredPage || !e.senderFrame ||
-      e.senderFrame !== e.sender.mainFrame || !sameMirrorPage(mirroredPage, e.senderFrame.url)) return;
-  const source = active.find(p => p.ready && p.view.webContents === e.sender);
-  const event = parseMirrorEvent(raw);
-  if (!source || !event || !sameMirrorPage(mirroredPage, e.sender.getURL())) return;
-  for (const p of active) {
-    const other = p.view.webContents;
-    if (p !== source && p.ready && !other.isDestroyed() && !other.isCrashed() && sameMirrorPage(mirroredPage, other.getURL())) {
-      other.send('mirror:apply', event, e.senderFrame.url);
+function relayScroll(e: IpcMainEvent, id: unknown, page: unknown, raw: unknown) {
+  const sender = scopedSender(e, id, page);
+  const scroll = parsePaneScroll(raw);
+  // Followers scroll as a result of this relay; only the leader's position counts.
+  if (!sender || !scroll || sender.scope.leader !== sender.pane.id) return;
+  for (const p of readyWebPanes()) {
+    if (p !== sender.pane && sameActionPage(sender.page, p.view.webContents.getURL())) {
+      p.view.webContents.send('action-sync:apply-scroll', sender.scope.id, sender.page, scroll);
     }
   }
 }
-
-function configurePicker(p: Pane) {
-  const contents = p.view.webContents;
-  if (contents.isDestroyed() || !p.ready) return;
-  const address = contents.getURL();
-  const config = mode === 'responsive' && picker && samePickPage(address, address)
-    ? picker.phase === 'picking'
-      ? { url: address, phase: 'picking' as const }
-      : samePickPage(picker.url, address) ? { url: picker.url, phase: 'active' as const, field: picker.field } : null
-    : null;
-  contents.send('picker:config', config);
+function queueFollow(scope: ActionSync, newDocument: boolean) {
+  clearTimeout(scope.follow?.timer);
+  // A replayed in-page route usually lands in the followers on its own; give it
+  // a moment before reopening only the frames that did not get there.
+  scope.follow = { newDocument: newDocument || Boolean(scope.follow?.newDocument), timer: setTimeout(() => followLeader(scope), 250) };
 }
-function setPicker(next: typeof picker) {
-  picker = next;
-  pickerMatches.clear();
-  active.forEach(configurePicker);
-}
-function pickSender(e: IpcMainEvent) {
-  if (mode !== 'responsive' || !picker || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return;
-  const address = e.senderFrame.url;
-  if (!samePickPage(address, e.sender.getURL())) return;
-  const pane = active.find(p => p.ready && p.view.webContents === e.sender);
-  if (pane) return { pane, address };
-}
-function pickerPicked(e: IpcMainEvent, raw: unknown) {
-  const sender = pickSender(e);
-  const field = parsePickField(raw);
-  if (!sender || picker?.phase !== 'picking' || !field) return;
-  setPicker({ phase: 'active', url: sender.address, field, source: sender.pane.id });
-  state();
-}
-function pickerMatch(e: IpcMainEvent, matched: unknown) {
-  const sender = pickSender(e);
-  if (!sender || picker?.phase !== 'active' || !samePickPage(picker.url, sender.address) || typeof matched !== 'boolean') return;
-  if (pickerMatches.has(sender.pane.id) === matched) return;
-  if (matched) pickerMatches.add(sender.pane.id);
-  else pickerMatches.delete(sender.pane.id);
-  state();
-}
-function pickerInput(e: IpcMainEvent, raw: unknown) {
-  const sender = pickSender(e);
-  if (!sender || picker?.phase !== 'active' || !samePickPage(picker.url, sender.address) || !raw || typeof raw !== 'object') return;
-  const { value } = raw as { value?: unknown };
-  if (!validPickValue(value)) return;
+function followLeader(scope: ActionSync) {
+  const leader = active.find(p => p.id === scope.leader);
+  const reference = leader?.view.webContents;
+  // A leader still loading reports did-stop-loading, which queues this again.
+  if (actionSync !== scope || !scope.follow || !leader || !reference || reference.isDestroyed() || reference.isLoadingMainFrame()) return;
+  const { newDocument } = scope.follow;
+  scope.follow = undefined;
   for (const p of active) {
     const contents = p.view.webContents;
-    if (p === sender.pane || !p.ready || contents.isDestroyed() || contents.isCrashed() || !samePickPage(picker.url, contents.getURL())) continue;
-    contents.send('picker:apply', { url: picker.url, field: picker.field, value });
+    if (p === leader || contents.isDestroyed()) continue;
+    const target = followTarget({ origin: scope.origin, current: contents.getURL(), reference: reference.getURL(), newDocument });
+    if (target) void load(p, target);
   }
+  state();
+}
+function repeatedFollowerMutation(details: Electron.OnBeforeRequestListenerDetails) {
+  const scope = actionSync;
+  const key = scope && details.resourceType === 'xhr' ? mutationKey(details.method, details.url) : undefined;
+  const pane = key && active.find(p => !p.view.webContents.isDestroyed() && p.view.webContents.id === details.webContentsId);
+  if (!scope || !key || !pane) return false;
+  const now = Date.now();
+  if (pane.id === scope.leader) {
+    for (const [sent, at] of scope.leaderMutations) if (now - at > replayWindowMs) scope.leaderMutations.delete(sent);
+    scope.leaderMutations.set(key, now);
+    return false;
+  }
+  // Another profile is another session, so its change is its own.
+  const leader = active.find(p => p.id === scope.leader);
+  return leader?.profile === pane.profile &&
+    repeatsLeaderMutation({ leaderSentAt: scope.leaderMutations.get(key), replayedAt: scope.replayedAt.get(pane.id), now });
+}
+function syncResponsive() {
+  const origin = mode === 'responsive' ? actionPage(url)?.origin : undefined;
+  if (actionSync?.origin !== origin) {
+    clearTimeout(actionSync?.follow?.timer);
+    actionSync = origin ? { id: randomUUID(), origin, leader: active[0]?.id ?? '', leaderMutations: new Map(), replayedAt: new Map() } : undefined;
+  }
+  active.forEach(configureActionSync);
 }
 
 function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: unknown) {
@@ -279,33 +329,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     bounds();
     return;
   }
-  if (action === 'field-fill') {
-    if (mode !== 'responsive' || !url) throw new Error('반응형 보기에서 주소를 먼저 열어 주세요.');
-    const field = validateFieldSync(payload, data);
-    const origin = new URL(url).origin;
-    const script = makeFieldScript(origin, field.selector, field.value);
-    return Promise.all(active.map(async p => {
-      const contents = p.view.webContents;
-      if (!p.ready || contents.isDestroyed() || contents.isCrashed()) return 'unavailable';
-      try { return await contents.executeJavaScript(script); } catch { return 'unavailable'; }
-    }));
-  }
-  if (action === 'picker-toggle') {
-    if (picker) setPicker(undefined);
-    else {
-      if (mode !== 'responsive' || active.length < 2 || !active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL()))) {
-        throw new Error('웹페이지를 열고 화면을 두 개 이상 준비해 주세요.');
-      }
-      setMirror(undefined);
-      setPicker({ phase: 'picking' });
-    }
-  } else if (action === 'mirror-toggle') {
-    if (payload === true && (mode !== 'responsive' || !mirrorPageKey(url))) {
-      throw new Error('동작 동기화는 localhost 테스트 페이지에서만 켤 수 있어요.');
-    }
-    if (payload === true) setPicker(undefined);
-    setMirror(payload === true ? url : undefined);
-  } else if (action === 'frame-move' && mode === 'responsive') {
+  if (action === 'frame-move' && mode === 'responsive') {
     const from = active.findIndex(p => p.id === payload);
     const to = typeof data === 'string' ? active.findIndex(p => p.id === data) : -1;
     const ordered = movedFrameOrder(active, from, to);
@@ -316,19 +340,11 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     }
   } else if (action === 'open') {
     url = webURL(payload);
-    setMirror(undefined);
-    setPicker(undefined);
+    syncResponsive();
     active.forEach(p => void load(p, url));
-  } else if (action === 'demo' || action === 'mirror-demo') {
-    if (!demo) throw new Error('데모를 시작하지 못했어요.');
-    setMirror(undefined);
-    setPicker(undefined);
-    url = demo.url;
-    mode = action === 'mirror-demo' ? 'responsive' : 'sessions';
-    rebuild();
   } else if (action === 'layout') {
     if (payload !== 'sessions' && payload !== 'responsive') return;
-    if (mode !== payload) { setMirror(undefined); setPicker(undefined); mode = payload; rebuild(); }
+    if (mode !== payload) { actionSync = undefined; mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
     const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
     if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
@@ -338,7 +354,9 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       selected.responsive.push(choice);
       active.push(pane);
       mount(pane);
-      if (url) void load(pane, url);
+      const currentLeaderURL = actionSync && active.find(p => p.id === actionSync?.leader)?.view.webContents.getURL();
+      const linkedURL = actionSync && currentLeaderURL && followableActionURL(currentLeaderURL, actionSync.origin);
+      if (linkedURL || url) void load(pane, linkedURL || url);
     }
     bounds();
   } else if (action === 'refresh') {
@@ -350,7 +368,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       active.splice(payload, 1);
       selected.responsive.splice(payload, 1);
       closePane(p);
-      if (active.length < 2 || (picker?.phase === 'active' && picker.source === p.id)) setPicker(undefined);
+      if (actionSync?.leader === p.id) actionSync.leader = active[0].id;
       bounds();
     }
     if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id)?.open) {
@@ -368,10 +386,14 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     }
     if (action === 'back') {
       const history = p.view.webContents.navigationHistory;
-      if (history.canGoBack()) history.goBack();
+      if (history.canGoBack()) {
+        if (actionSync) startActionFrom(actionSync, p);
+        history.goBack();
+      }
     }
     if (action === 'inspect') p.view.webContents.openDevTools({ mode: 'detach' });
-    if (action === 'profile' && profiles.includes(data as Profile) && data !== p.profile) {
+    // Responsive frames are one profile shown at several sizes.
+    if (action === 'profile' && mode === 'sessions' && profiles.includes(data as Profile) && data !== p.profile) {
       const selection = { id: p.id, profile: data as Profile, device: p.device };
       selected[mode][payload] = selection;
       const current = p.view.webContents.getURL();
@@ -528,20 +550,54 @@ async function verifyDesktop() {
   })()`);
   assert.equal(indicator, '3번째 자리');
   await waitUntil(() => active[2] === portrait, 'Dropping must use the shown insertion index');
-  const statuses = await ui.webContents.executeJavaScript('window.pane.command("field-fill", "#sample-search", "search fixture")');
-  assert.ok(statuses.every((s: string) => s === 'filled'), 'The same safe field should fill in each loaded demo');
-  assert.equal(await portrait.view.webContents.executeJavaScript('document.querySelector("#sample-search").value'), 'search fixture');
-  console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and field fill');
+  // Responsive frames follow one leader with no setup. A follower never runs
+  // a document navigation of its own; it reopens what the leader settled on.
+  const scope = actionSync;
+  assert.ok(scope, 'Responsive view must synchronize the opened site by default');
+  // A user drives a frame they can see; an off-screen frame renders no scroll events.
+  const leader = active.find(p => p.view.getVisible())!;
+  scope.leader = leader.id;
+  const follower = active.find(p => p !== leader)!;
+  await Promise.all(active.map(p => load(p, url)));
+  const postsBefore = demo.posts();
+  await follower.view.webContents.executeJavaScript('window.beforeFollow = true');
+  await follower.view.webContents.executeJavaScript('document.forms[1].requestSubmit()');
+  await leader.view.webContents.executeJavaScript('document.forms[1].requestSubmit()');
+  const settled = async (p: Pane, check: string) => {
+    let value: unknown;
+    for (let i = 0; i < 120; i++) {
+      value = p.view.webContents.isLoading() ? undefined : await p.view.webContents.executeJavaScript(check).catch(() => undefined);
+      if (value) return value;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return value;
+  };
+  assert.ok(await settled(follower, '!window.beforeFollow && document.readyState === "complete"'), 'A follower must reopen the leader\'s new document');
+  assert.equal(await role(follower), '일반 직원', 'The follower must show the session the leader created');
+  assert.equal(demo.posts() - postsBefore, 1, 'Only the leader may submit the form');
+  const route = new URL('?after=route', url).href;
+  await leader.view.webContents.executeJavaScript('history.pushState({}, "", "?after=route")');
+  assert.ok(await settled(follower, 'location.href === ' + JSON.stringify(route)), 'A follower must reach the leader\'s route');
+  // Scroll positions travel as a fraction of each layout's scrollable range.
+  await Promise.all(active.map(p => p.view.webContents.executeJavaScript('document.body.style.minHeight = "6000px"')));
+  await leader.view.webContents.executeJavaScript('scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) / 2)');
+  assert.ok(await settled(follower, 'Math.abs(scrollY / (document.scrollingElement.scrollHeight - innerHeight) - 0.5) < 0.02'), 'A follower must scroll to the leader\'s position');
+  // A data change repeated by a replayed action in the same profile is sent once.
+  const post = (p: Pane) => p.view.webContents.executeJavaScript('fetch("/qa-change", { method: "POST" }).then(() => "sent", () => "blocked")');
+  assert.equal(await post(leader), 'sent');
+  assert.equal(await post(follower), 'sent', 'A follower\'s own request must not be blocked');
+  scope.replayedAt.set(follower.id, Date.now());
+  assert.equal(await post(follower), 'blocked', 'A replayed change must not reach the server twice');
+  console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and responsive sync');
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => demo?.close());
+app.on('before-quit', () => { demo?.close(); });
 void app.whenReady().then(async () => {
-  demo = await startDemo();
+  if (verify) demo = await startDemo();
   ipcMain.handle('pane:command', command);
-  ipcMain.on('mirror:event', mirrorEvent);
-  ipcMain.on('picker:picked', pickerPicked);
-  ipcMain.on('picker:match', pickerMatch);
-  ipcMain.on('picker:input', pickerInput);
+  ipcMain.on('action-sync:intent', relayIntent);
+  ipcMain.on('action-sync:event', relayAction);
+  ipcMain.on('action-sync:scroll', relayScroll);
   createWindow();
   if (verify) {
     const timer = setTimeout(() => { console.error('Desktop verification timed out'); app.exit(1); }, 20000);

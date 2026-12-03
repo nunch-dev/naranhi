@@ -10,18 +10,16 @@ await Promise.all(['main', 'shared', 'renderer', 'preload'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
 for (const file of ['main/main', 'main/demo', 'shared/model', 'shared/devices', 'shared/frames',
-  'shared/field-sync', 'shared/mirror', 'shared/picker']) {
+  'shared/actions']) {
   const compiled = stripTypeScriptTypes(await read(file + '.ts'))
     .replace(/from '(\.\.?\/[\w/-]+)\.ts'/g, "from '$1.js'");
   await write(file + '.js', compiled);
 }
 
 await write('preload/preload.cjs', stripTypeScriptTypes(await read('preload/preload.cts')));
-const panePreloads = await Promise.all(['mirror-preload', 'picker-preload'].map(async name => {
-  const body = stripTypeScriptTypes(await read('preload/' + name + '.cts'));
-  return '(() => {\n' + body + '\n})();\n';
-}));
-await write('preload/mirror-preload.cjs', panePreloads.join(''));
+const actions = stripTypeScriptTypes(await read('shared/actions.ts')).replace(/^export /gm, '');
+const actionPreload = stripTypeScriptTypes(await read('preload/action-preload.cts'));
+await write('preload/action-preload.cjs', '(() => {\n' + actions + '\n' + actionPreload + '\n})();\n');
 
 // Bundle the small renderer as a classic script for file:// without module CORS.
 const frameBody = stripTypeScriptTypes(await read('shared/frames.ts')).replace(/^export /gm, '');

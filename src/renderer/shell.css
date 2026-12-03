@@ -78,7 +78,6 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 #url::placeholder { color: var(--muted); opacity: 1 }
 #address .primary { background: var(--accent); color: var(--on-accent); border-radius: 17px; padding: 0 13px; font-weight: 650 }
 #address .primary:hover { background: #084bb6 }
-#address .demo { border-radius: 17px; color: var(--muted) }
 
 #notice {
   display: flex; align-items: center; margin: 0; padding: 0 16px; height: var(--notice-height);
@@ -93,7 +92,6 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 #preset-tray label { color: var(--muted) }
 #preset-tray select { width: clamp(145px, 17vw, 224px); min-height: 29px; border-color: var(--stroke); background: var(--field); padding: 0 5px }
 #preset-tray button { min-height: 29px; padding: 0 7px }
-#preset-tray #field-fill { margin-left: 3px; border-color: var(--stroke) }
 .tray-meta { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 7px; color: var(--muted) }
 .badge { padding: 3px 6px; border: 1px solid var(--stroke); border-radius: 5px; background: var(--field); font: 10px ui-monospace, monospace }
 #pane-count { font-size: 11px; flex: none }
@@ -164,5 +162,6 @@ button[aria-pressed="true"]:not([data-mode]) { background: var(--accent-soft); c
 }
 .pane-card[data-drop-side="before"]::after { left: 1px }
 .pane-card[data-drop-side="after"]::after { right: 1px }
-.picker-match { color: var(--accent); font-size: 10px; font-weight: 650; white-space: nowrap }
-#canvas.picking .pane-tools { border-color: var(--accent) }
+
+.navigation-label[data-navigation="different"], .navigation-label[data-navigation="outside"] { color: var(--error); font-weight: 650 }
+.navigation-label { color: var(--muted); font-size: 10px; white-space: nowrap }

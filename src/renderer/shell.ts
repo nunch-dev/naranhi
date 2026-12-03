@@ -6,15 +6,12 @@ type PaneState = {
   url: string;
   chromium: string;
   maxPanes: number;
-  pickerAvailable: boolean;
-  pickerPhase: 'off' | 'picking' | 'active';
-  pickerCount: number;
-  mirrorAvailable: boolean;
-  mirrorEnabled: boolean;
+  actionEnabled: boolean;
+  actionAddress?: string;
   presets: Array<{ id: string; name: string; group: string; foldable: boolean }>;
   items: Array<{
     id: string;
-    pickerMatch: boolean;
+    navigation?: 'reference' | 'same' | 'moving' | 'different' | 'outside';
     profile: 'shared' | 'a' | 'b' | 'guest';
     status: string;
     preset?: {
@@ -36,8 +33,6 @@ const url = byId('url') as HTMLInputElement;
 const notice = byId('notice');
 const panes = byId('panes');
 const canvas = byId('canvas');
-const fill = byId('field-fill') as HTMLButtonElement;
-const mirror = byId('mirror-toggle') as HTMLButtonElement;
 let draggedFrame: string | undefined;
 let dropPlacement: { over: string; side: 'before' | 'after'; index: number } | undefined;
 let dragScrollDirection = 0;
@@ -45,6 +40,7 @@ let dragScrollFrame = 0;
 const scales = new Map<string, number>();
 let sceneScheduled = false;
 let drag: { id: string; pointer: number; x: number; y: number; start: number; screen: FrameSize } | undefined;
+
 
 function syncFrames() {
   if (sceneScheduled) return;
@@ -171,7 +167,6 @@ function setupReorder(card: HTMLElement) {
       if (draggedFrame !== card.dataset.pane) return;
       card.classList.add('reorder-source');
       canvas.classList.add('reordering');
-      message('카드 왼쪽이나 오른쪽으로 옮기면 들어갈 자리가 표시돼요.');
       syncFrames();
     });
   });
@@ -193,7 +188,7 @@ function setupReorder(card: HTMLElement) {
     const target = index === undefined ? undefined : shownState?.items[index];
     finishReorder();
     if (target && from !== target.id) {
-      void command('frame-move', from, target.id).then(() => message((index! + 1) + '번째 자리로 옮겼어요.'));
+      void command('frame-move', from, target.id);
     }
   });
   handle.addEventListener('dragend', finishReorder);
@@ -209,7 +204,6 @@ function finishReorder() {
   canvas.classList.remove('reordering');
   clearDropHint();
   for (const card of panes.querySelectorAll('.reorder-source')) card.classList.remove('reorder-source');
-  message('카드 이름 옆 손잡이로 화면 순서를 바꿀 수 있어요.');
   syncFrames();
 }
 canvas.addEventListener('dragover', e => {
@@ -235,35 +229,20 @@ canvas.addEventListener('wheel', e => {
   const distance = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * canvas.clientWidth : e.deltaY;
   canvas.scrollLeft += distance;
 }, { passive: false });
-fill.onclick = () => void command('picker-toggle');
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && shownState?.pickerPhase === 'picking') void command('picker-toggle');
-});
-mirror.onclick = () => void command('mirror-toggle', !shownState?.mirrorEnabled);
-byId('mirror-demo').onclick = () => void command('mirror-demo');
 new ResizeObserver(updateFrameSizes).observe(canvas);
 const preset = byId('preset') as HTMLSelectElement;
 const add = byId('add-device') as HTMLButtonElement;
 const pair = byId('add-pair') as HTMLButtonElement;
 let shownURL = '';
 let shownState: PaneState | undefined;
-function message(text: string, error = false) {
-  notice.textContent = text;
-  notice.dataset.error = String(error);
-}
 async function command(action: string, arg?: unknown, extra?: unknown) {
   try {
+    notice.textContent = '';
+    notice.dataset.error = 'false';
     await window.pane.command(action, arg, extra);
-    if (action === 'mirror-demo') message('오른쪽의 동기화를 켜고 데모의 검색어 입력란이나 미리보기 버튼을 사용해 보세요.');
-    else if (action === 'mirror-toggle') message(arg ? '표시된 로컬 테스트 버튼·입력만 따라갑니다.' : '동작 동기화를 껐어요.');
-    else if (action === 'open' || action === 'demo') message('각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
-    else if (action === 'layout') {
-      message(arg === 'responsive'
-        ? '각 프레임 오른쪽 아래를 드래그해 비율을 유지한 채 크기를 바꿀 수 있어요.'
-        : '각 화면에서 프로필을 골라 로그인 상태를 비교할 수 있어요.');
-    }
   } catch (error) {
-    message((error instanceof Error ? error.message : '요청을 완료하지 못했어요.').replace(/^.*?Error: /, ''), true);
+    notice.dataset.error = 'true';
+    notice.textContent = (error instanceof Error ? error.message : '요청을 완료하지 못했어요.').replace(/^.*?Error: /, '');
   }
 }
 function updateTray() {
@@ -276,7 +255,6 @@ function updateTray() {
   byId('pane-count').textContent = enabled ? items.length + ' / ' + maxPanes + ' 화면' : '계정 화면 2개';
 }
 byId('address').addEventListener('submit', e => { e.preventDefault(); void command('open', url.value); });
-byId('demo').onclick = () => void command('demo');
 byId('refresh').onclick = () => void command('refresh');
 add.onclick = () => void command('device-add', preset.value, false);
 pair.onclick = () => void command('device-add', preset.value, true);
@@ -285,10 +263,16 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.o
 function render(state: PaneState) {
   const { mode, url: nextURL, items, presets, chromium } = state;
   const previousMode = shownState?.mode;
-  const previousPicker = shownState?.pickerPhase;
+  const previousActionAddress = shownState?.actionAddress;
   const previousIds = shownState?.items.map(p => p.id).join(',');
   shownState = state;
-  if (nextURL !== shownURL) { shownURL = nextURL; url.value = nextURL; }
+  if (nextURL !== shownURL) {
+    shownURL = nextURL;
+    url.value = nextURL;
+  }
+  if (mode === 'responsive' && state.actionAddress && (previousActionAddress !== state.actionAddress || previousMode !== mode) &&
+      document.activeElement !== url) url.value = state.actionAddress;
+  if (document.activeElement !== url && !state.actionAddress && previousActionAddress && mode === 'responsive') url.value = nextURL;
   byId('engine').textContent = 'Chromium ' + chromium;
   if (!preset.options.length) {
     const groups = new Map<string, HTMLOptGroupElement>();
@@ -309,6 +293,7 @@ function render(state: PaneState) {
   if (previousMode !== mode) {
     canvas.classList.toggle('responsive', mode === 'responsive');
     canvas.scrollLeft = 0;
+    canvas.scrollTop = 0;
   }
   if (previousIds !== items.map(p => p.id).join(',') || previousMode !== mode) {
     const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);
@@ -329,11 +314,14 @@ function render(state: PaneState) {
     const card = panes.children[i];
     card.querySelector('select')!.value = item.profile;
     const status = card.querySelector<HTMLElement>('.status')!;
+    const navigationLabels = { reference: '기준 화면', same: '', different: '따라가는 중', outside: '다른 사이트', moving: '이동 중' };
     status.textContent = status.title = item.status;
+    const navigation = card.querySelector<HTMLElement>('.navigation-label')!;
+    navigation.textContent = navigation.title = item.navigation ? navigationLabels[item.navigation] : '';
+    navigation.dataset.navigation = item.navigation ?? '';
+    navigation.hidden = !navigation.textContent;
     const name = card.querySelector<HTMLElement>('.device')!;
     name.textContent = name.title = item.preset?.name ?? (i === 0 ? '왼쪽' : '오른쪽');
-    const badge = card.querySelector<HTMLElement>('.picker-match')!;
-    badge.hidden = state.pickerPhase !== 'active' || !item.pickerMatch;
     const detail = card.querySelector<HTMLElement>('.metrics')!;
     const screen = item.preset?.screen;
     detail.textContent = screen ? screen.width + '×' + screen.height + (item.preset?.foldable ? (item.preset.posture === 'open' ? ' · 펼침' : ' · 접힘') : '') : '';
@@ -350,22 +338,6 @@ function render(state: PaneState) {
   if (mode === 'responsive') {
     for (const id of scales.keys()) if (!items.some(p => p.id === id)) scales.delete(id);
   }
-  fill.disabled = !state.pickerAvailable && state.pickerPhase === 'off';
-  fill.textContent = state.pickerPhase === 'picking' ? '선택 취소' : state.pickerPhase === 'active' ? '입력 동기화 끄기' : '입력란 고르기';
-  fill.setAttribute('aria-pressed', String(state.pickerPhase !== 'off'));
-  canvas.classList.toggle('picking', state.pickerPhase === 'picking');
-  if (state.pickerPhase === 'picking' && previousPicker !== 'picking') {
-    message('동기화할 검색창이나 입력란을 미리보기에서 직접 클릭하세요.');
-  } else if (state.pickerPhase === 'active' && !draggedFrame) {
-    message(state.pickerCount >= 2
-      ? '입력란 ' + state.pickerCount + '개 연결됨. 연결된 입력란에 입력하면 다른 화면도 따라갑니다.'
-      : '입력란 선택됨. 다른 화면에서 같은 페이지와 입력란을 열어 주세요.');
-  } else if (state.pickerPhase === 'off' && previousPicker && previousPicker !== 'off') {
-    message('입력 동기화를 껐어요.');
-  }
-  mirror.disabled = !state.mirrorAvailable;
-  mirror.textContent = state.mirrorEnabled ? '동기화 켜짐' : '동기화 꺼짐';
-  mirror.setAttribute('aria-pressed', String(state.mirrorEnabled));
   updateFrameSizes();
   updateTray();
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));

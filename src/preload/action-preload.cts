@@ -1,0 +1,235 @@
+// Bundled with the shared action validator. This preload is isolated and
+// exposes no API to the page. Credential values are relayed only by IPC.
+(() => {
+const { ipcRenderer } = require('electron') as typeof import('electron');
+type Key = import('../shared/actions.ts').ActionTarget;
+type Action = import('../shared/actions.ts').PaneAction;
+type ScrollKey = import('../shared/actions.ts').ScrollTarget;
+let session: { id: string; origin: string } | undefined;
+let applying = false;
+let implicitEnter: { el: HTMLInputElement; at: number } | undefined;
+const attributes = ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'id', 'href'] as const;
+const interactive = 'button, a[href], input, textarea, select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [contenteditable]';
+function current() {
+  if (!session || window.top !== window) return;
+  const page = actionPage(location.href);
+  if (page?.origin === session.origin) return page.href;
+}
+function readable(value: string) { return value.trim().replace(/\s+/g, ' '); }
+function variant(el: HTMLElement) {
+  const control = el instanceof HTMLInputElement || el instanceof HTMLButtonElement ? el.type : '';
+  const form = el instanceof HTMLInputElement || el instanceof HTMLButtonElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.form : null;
+  // Never put a query (potential secrets, tokens) in a descriptor.
+  let formTarget = '';
+  if (form) {
+    try { const u = new URL(form.action, location.href); formTarget = u.origin + u.pathname; }
+    catch { return ''; }
+  }
+  return [control, el.getAttribute('role') ?? '', formTarget, form?.method ?? ''].join('|');
+}
+function visible(el: HTMLElement) {
+  return !el.matches(':disabled') && !el.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]') &&
+    el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+}
+function keyOf(el: HTMLElement, kind: Key['kind']) {
+  if (kind === 'text') return (el.matches(interactive) || !el.children.length)
+    ? readable(el.textContent ?? '').slice(0, 401) : '';
+  if (kind === 'label') {
+    if (!('labels' in el)) return '';
+    return readable(Array.from((el as HTMLInputElement).labels ?? [], label => label.textContent ?? '').join(' '));
+  }
+  return el.getAttribute(kind) ?? '';
+}
+function resolve(key: Key) {
+  let found: HTMLElement | undefined;
+  for (const e of document.getElementsByTagName(key.tag)) {
+    if (!(e instanceof HTMLElement) || variant(e) !== key.variant || keyOf(e, key.kind) !== key.key || !visible(e)) continue;
+    if (found) return;
+    found = e;
+  }
+  return found;
+}
+function identify(el: HTMLElement, kind: Action['kind']): Key[] {
+  const kinds: readonly Key['kind'][] = kind === 'click'
+    ? ['data-testid', 'data-test', 'aria-label', 'href', 'text', 'id', 'name', 'label']
+    : ['label', ...attributes, 'text'];
+  const results: Key[] = [];
+  for (const keyKind of kinds) {
+    if ((keyKind === 'href' && kind !== 'click') || (keyKind === 'text' && kind !== 'click')) continue;
+    const candidate = { tag: el.localName, kind: keyKind, key: keyOf(el, keyKind), variant: variant(el) };
+    if (parsePaneAction(kind === 'input' ? { kind, target: candidate, value: '' } : { kind, target: candidate }) &&
+        resolve(candidate) === el) {
+      results.push(candidate);
+      if (results.length >= (kind === 'click' ? 4 : 1)) break;
+    }
+  }
+  return results;
+}
+function isCredentialSubmit(kind: Action['kind'], el: HTMLElement): boolean {
+  if (kind === 'input') return false;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLButtonElement)) return false;
+  if (kind === 'click' && el.type !== 'submit' && el.type !== 'image') return false;
+  const form = el.form;
+  if (!form) return false;
+  return Array.from(form.elements).some(control => control instanceof HTMLInputElement &&
+    (control.type === 'password' || /(?:^|\s)(?:current-password|new-password|one-time-code)(?:\s|$)/i.test(control.autocomplete)));
+}
+function publish(kind: Action['kind'], el: HTMLElement, value?: string | string[]) {
+  if (applying || !current() || !session) return;
+  const [target, ...alternatives] = identify(el, kind);
+  const event = target && parsePaneAction({ kind, target, value, alternatives, credentialSubmit: isCredentialSubmit(kind, el) });
+  if (event) ipcRenderer.send('action-sync:event', session.id, location.href, event);
+}
+const allowedInputTypes = new Set(['text', 'password', 'search', 'email', 'tel', 'url', 'number', 'range', 'date', 'datetime-local', 'time', 'month', 'week', 'color']);
+function editable(el: HTMLElement) {
+  if (el instanceof HTMLSelectElement) return !el.disabled;
+  if (el instanceof HTMLTextAreaElement) return !el.readOnly;
+  if (el instanceof HTMLInputElement) return !el.readOnly && allowedInputTypes.has(el.type);
+  return el.isContentEditable && (el.getAttribute('contenteditable') === 'plaintext-only' ||
+    (el.getAttribute('contenteditable') === 'true' && el.children.length === 0));
+}
+function onInput(event: Event) {
+  const el = event.target;
+  if (applying || !current() || !event.isTrusted || (event.type === 'input' && (event as InputEvent).isComposing) ||
+      !(el instanceof HTMLElement) || !editable(el)) return;
+  if (el instanceof HTMLInputElement && el.type === 'password' && document.activeElement !== el) return;
+  if (el instanceof HTMLSelectElement) {
+    publish('input', el, el.multiple ? Array.from(el.selectedOptions, o => o.value) : el.value);
+  } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) publish('input', el, el.value);
+  else publish('input', el, el.textContent ?? '');
+}
+document.addEventListener('input', onInput, true);
+document.addEventListener('compositionend', onInput, true);
+function publishIntent(event: Event) {
+  const page = current();
+  if (!applying && event.isTrusted && page && session) ipcRenderer.send('action-sync:intent', session.id, page);
+}
+document.addEventListener('pointerdown', publishIntent, true);
+// Scrolling a frame by hand makes it the one the others follow.
+for (const type of ['wheel', 'touchstart'] as const) document.addEventListener(type, publishIntent, { capture: true, passive: true });
+document.addEventListener('click', event => {
+  if (applying || !current() || !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+      !(event.target instanceof HTMLElement || event.target instanceof SVGElement)) return;
+  const candidate = event.target.closest(interactive) ?? event.target;
+  if (!(candidate instanceof HTMLElement) || (candidate.closest('label') && !candidate.matches(interactive)) ||
+      (candidate instanceof HTMLInputElement && ['file', 'hidden'].includes(candidate.type))) return;
+  publish('click', candidate);
+}, true);
+document.addEventListener('keydown', event => {
+  if (['Enter', ' ', 'Backspace', 'ArrowLeft', 'ArrowRight'].includes(event.key)) publishIntent(event);
+  const el = event.target;
+  if (!applying && current() && event.isTrusted && event.key === 'Enter' && !event.isComposing && !event.repeat &&
+      el instanceof HTMLInputElement && el.form && editable(el) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+    implicitEnter = { el, at: Date.now() };
+  }
+}, true);
+document.addEventListener('submit', event => {
+  // An implicit submission with a submit button already generates a click.
+  // Only relay the buttonless form case here, never both events.
+  const intent = implicitEnter;
+  implicitEnter = undefined;
+  if (event.isTrusted && !event.submitter && intent && Date.now() - intent.at <= 500 &&
+      intent.el === document.activeElement && intent.el.form === event.target && editable(intent.el)) publish('enter', intent.el);
+}, true);
+function scrollRange(el: Element) {
+  const style = getComputedStyle(el);
+  return /auto|scroll|overlay/.test(style.overflowY + ' ' + style.overflowX)
+    ? Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth) : 0;
+}
+// Scanning every element is costly during a scroll, so keep the result until
+// the element leaves the page or stops scrolling.
+let primaryScroller: Element | undefined;
+function primary() {
+  if (primaryScroller?.isConnected && scrollRange(primaryScroller) > 0) return primaryScroller;
+  let range = 0;
+  primaryScroller = undefined;
+  for (const el of document.body?.querySelectorAll('*') ?? []) {
+    const own = scrollRange(el);
+    if (own > range) { range = own; primaryScroller = el; }
+  }
+  return primaryScroller;
+}
+function scrollKey(el: Element): ScrollKey | undefined {
+  const sameTag = Array.from(document.getElementsByTagName(el.localName));
+  for (const kind of ['id', 'data-testid', 'aria-label'] as const) {
+    const key = el.getAttribute(kind);
+    if (key && sameTag.filter(e => e.getAttribute(kind) === key).length === 1) return { tag: el.localName, kind, key };
+  }
+  if (el === primary()) return { tag: el.localName, kind: 'primary', key: '' };
+}
+function resolveScroll(key: ScrollKey) {
+  if (key.kind === 'primary') return primary();
+  const found = Array.from(document.getElementsByTagName(key.tag)).filter(e => e.getAttribute(key.kind) === key.key);
+  return found.length === 1 ? found[0] : undefined;
+}
+function fraction(offset: number, range: number) { return range > 0 ? Math.min(1, Math.max(0, offset / range)) : 0; }
+let scrollSource: Element | undefined;
+let scrollQueued = false;
+document.addEventListener('scroll', event => {
+  if (!session || !current()) return;
+  const page = document.scrollingElement;
+  scrollSource = event.target instanceof Element && event.target !== page ? event.target : page ?? undefined;
+  if (scrollQueued) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    const el = scrollSource;
+    if (!el || !session || !current()) return;
+    const target = el === document.scrollingElement ? undefined : scrollKey(el);
+    if (el !== document.scrollingElement && !target) return;
+    const scroll = parsePaneScroll({ x: fraction(el.scrollLeft, el.scrollWidth - el.clientWidth),
+      y: fraction(el.scrollTop, el.scrollHeight - el.clientHeight), target });
+    if (scroll) ipcRenderer.send('action-sync:scroll', session.id, location.href, scroll);
+  });
+}, true);
+ipcRenderer.on('action-sync:apply-scroll', (_e, id: string, sourceURL: string, raw: unknown) => {
+  const page = current(), scroll = parsePaneScroll(raw);
+  if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) || !scroll) return;
+  const el = scroll.target ? resolveScroll(scroll.target) : document.scrollingElement;
+  el?.scrollTo({ left: scroll.x * (el.scrollWidth - el.clientWidth), top: scroll.y * (el.scrollHeight - el.clientHeight), behavior: 'instant' });
+});
+ipcRenderer.on('action-sync:config', (_e, value) => { session = value ?? undefined; implicitEnter = undefined; });
+ipcRenderer.on('action-sync:apply', (_e, id: string, sourceURL: string, raw: unknown) => {
+  const page = current();
+  const event = parsePaneAction(raw);
+  if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) || !event || applying) return;
+  const hits = new Set([event.target, ...(event.kind === 'click' ? event.alternatives ?? [] : [])]
+    .map(resolve).filter((el): el is HTMLElement => Boolean(el)));
+  const el = hits.size === 1 ? hits.values().next().value : undefined;
+  if (!el || (el instanceof HTMLInputElement && ['file', 'hidden'].includes(el.type))) return;
+  applying = true;
+  try {
+    if (event.kind === 'click') {
+      // Deliver the click handler without shifting keyboard focus away from
+      // the source frame or opening another OS picker for editable controls.
+      if (editable(el)) el.dispatchEvent(new MouseEvent('click', { bubbles:true, composed:true, cancelable:true }));
+      else el.click();
+    } else if (event.kind === 'enter') {
+      if (el instanceof HTMLInputElement && el.form && editable(el)) {
+        el.form.requestSubmit();
+      }
+    } else if (event.kind === 'input' && editable(el)) {
+      const { value } = event;
+      if (el instanceof HTMLSelectElement) {
+        if (Array.isArray(value) ? !el.multiple || value.some(v => !Array.from(el.options).some(o => o.value === v))
+          : el.multiple || !Array.from(el.options).some(o => o.value === value)) return;
+        if (Array.isArray(value)) for (const option of el.options) option.selected = value.includes(option.value);
+        else el.value = value;
+      } else if (typeof value !== 'string') return;
+      else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        if (el.maxLength >= 0 && value.length > el.maxLength) return;
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const previous = el.value;
+        const set = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (!set) return;
+        set.call(el, value);
+        if (el.value !== value) { set.call(el, previous); return; }
+      } else el.textContent = value;
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      if (el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && !['text','password','search','email','tel','url','number'].includes(el.type))) {
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  } finally { applying = false; }
+});
+})();

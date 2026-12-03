@@ -29,6 +29,7 @@ test('a fresh build resolves the app entry, shared modules and UI assets under d
 
     const shellPath = join(temp, 'dist/renderer/shell.html');
     const shell = await readFile(shellPath, 'utf8');
+    assert.doesNotMatch(shell, /id="(?:mirror-)?demo"/);
     const assets = [...shell.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map(([, ref]) => resolve(dirname(shellPath), ref));
     assert.equal(assets.length, 2);
     await Promise.all(assets.map(path => access(path)));

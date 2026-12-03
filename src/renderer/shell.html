@@ -31,24 +31,20 @@
       <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="웹 주소 입력 · localhost:3000">
     </label>
     <button class="primary" type="submit">모두 열기</button>
-    <button id="demo" class="demo" type="button">데모 열기</button>
   </form>
-  <p id="notice" role="status">주소를 입력하거나 데모에서 두 역할로 로그인해 보세요.</p>
+  <p id="notice" role="status">비교할 웹페이지 주소를 입력하세요.</p>
   <section id="preset-tray" aria-label="기기 프리셋">
     <label for="preset">기기 프리셋</label>
     <select id="preset" disabled></select>
     <button type="button" id="add-device" disabled>화면 추가</button>
     <button type="button" id="add-pair" disabled>접힘·펼침 함께</button>
-    <button type="button" id="field-fill" disabled title="미리보기에서 동기화할 입력란을 직접 고르기" aria-pressed="false">입력란 고르기</button>
-    <button type="button" id="mirror-demo" title="로컬 동작 동기화 예제">동기화 데모</button>
-    <button type="button" id="mirror-toggle" aria-pressed="false" disabled title="표시된 로컬 테스트 요소만 동기화">동기화 꺼짐</button>
     <div class="tray-meta"><span class="badge" id="engine">Chromium</span><span id="pane-count"></span></div>
   </section>
   <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0"><section id="panes" aria-label="화면별 도구"></section></div>
   <template id="pane-tools">
     <article class="pane-card">
       <div class="pane-tools">
-      <div class="pane-heading"><span class="frame-reorder" draggable="true" title="드래그하여 순서 이동" aria-hidden="true">⠿</span><strong class="device"></strong><span class="picker-match" hidden>연결</span><span class="metrics"></span></div>
+      <div class="pane-heading"><span class="frame-reorder" draggable="true" title="드래그하여 순서 이동" aria-hidden="true">⠿</span><strong class="device"></strong><span class="navigation-label" hidden></span><span class="metrics"></span></div>
       <div class="pane-actions">
       <select aria-label="로그인 프로필">
         <option value="shared">공용</option>
