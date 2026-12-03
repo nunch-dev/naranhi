@@ -1,4 +1,4 @@
-export type Mode = 'responsive' | 'sessions' | 'compat';
+export type Mode = 'responsive' | 'sessions';
 export const profiles = ['shared', 'a', 'b', 'guest'] as const;
 export type Profile = (typeof profiles)[number];
 

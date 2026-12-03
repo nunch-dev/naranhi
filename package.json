@@ -12,8 +12,7 @@
     "start": "pnpm run build && electron .",
     "test": "node --test \"src/tests/*.test.ts\"",
     "test:desktop": "pnpm run build && electron . --verify-desktop",
-    "build": "node src/build.mjs",
-    "compat": "node src/compat/compat.ts"
+    "build": "node src/build.mjs"
   },
   "devDependencies": {
     "electron": "45.6.0"

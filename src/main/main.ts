@@ -16,10 +16,6 @@ import { makeFieldScript, validateFieldSync } from '../shared/field-sync.ts';
 import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from '../shared/mirror.ts';
 import { parsePickField, samePickPage, validPickValue } from '../shared/picker.ts';
 import type { PickField } from '../shared/picker.ts';
-import { comparisonInput, runComparison, viewportChoices } from '../compat/compare.ts';
-import { captureChrome } from '../compat/chrome.ts';
-import { captureSafari, verifySafariConnection } from '../compat/safari.ts';
-import { enableSafariWebDriver } from '../compat/safari-setup.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
@@ -33,15 +29,12 @@ let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging:
 let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
-let comparison: AbortController | undefined;
-let safariSetupPending = false;
 let mirroredPage: string | undefined;
 let picker: { phase: 'picking' } | { phase: 'active'; url: string; field: PickField; source: string } | undefined;
 const pickerMatches = new Set<string>();
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
 type Selection = { id: string; profile: Profile; device?: DeviceChoice };
 const selected: Record<Mode, Selection[]> = {
-  compat: [],
   sessions: [{ id: randomUUID(), profile: 'a' }, { id: randomUUID(), profile: 'b' }],
   responsive: initialDevices.map(device => ({ id: randomUUID(), profile: 'shared', device }))
 };
@@ -107,7 +100,7 @@ function make({ id, profile, device }: Selection): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, viewportChoices, safariSetupAvailable: process.platform === 'darwin', pickerAvailable: mode === 'responsive' && active.length >= 2 &&
+    mode, url, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
       active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL())),
     pickerPhase: picker?.phase ?? 'off', pickerCount: pickerMatches.size,
     mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
@@ -257,50 +250,6 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
   }
-  if (action === 'safari-webdriver-setup' || action === 'safari-webdriver-check') {
-    if (mode !== 'compat' || comparison || safariSetupPending) throw new Error('진행 중인 검사를 마친 뒤 Safari 연결을 확인해 주세요.');
-    safariSetupPending = true;
-    return (async () => {
-      if (action === 'safari-webdriver-setup') {
-        const result = await enableSafariWebDriver({
-          confirm: async () => {
-            if (win.isDestroyed() || mode !== 'compat') return false;
-            const response = await dialog.showMessageBox(win, {
-              type: 'warning',
-              title: 'Safari 웹드라이버 설정',
-              message: 'Safari 원격 자동화를 허용할까요?',
-              detail: 'macOS가 관리자 인증을 요청하면 시스템 창에서 승인해 주세요. 승인 후 Safari 테스트 창을 잠깐 열어 연결을 확인합니다. 설정은 Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
-              buttons: ['취소', 'macOS에서 승인'],
-              defaultId: 0,
-              cancelId: 0
-            });
-            return response.response === 1;
-          }
-        });
-        if (result !== 'configured') return { status: result };
-      }
-      if (win.isDestroyed() || mode !== 'compat') return { status: 'cancelled' };
-      try {
-        const connection = await verifySafariConnection(AbortSignal.timeout(15_000));
-        return { status: 'connected', ...connection };
-      } catch (error) {
-        const reason = error instanceof Error && error.name !== 'TimeoutError' && error.name !== 'AbortError'
-          ? error.message : 'Safari 테스트 창이 시간 안에 응답하지 않았어요.';
-        return { status: 'not-connected', reason };
-      }
-    })().finally(() => { safariSetupPending = false; });
-  }
-  if (action === 'compare-browsers') {
-    if (mode !== 'compat') throw new Error('호환성 검사 탭에서 실행해 주세요.');
-    if (comparison) throw new Error('이미 실행 중인 비교가 있어요.');
-    if (safariSetupPending) throw new Error('Safari 설정을 마친 뒤 비교해 주세요.');
-    const input = comparisonInput(payload, data);
-    const controller = new AbortController();
-    comparison = controller;
-    return runComparison(input.url, input.size, { Chrome: captureChrome, Safari: captureSafari }, controller.signal)
-      .then(results => ({ size: input.size, results }))
-      .finally(() => { if (comparison === controller) comparison = undefined; });
-  }
   if (action === 'frame-scene') {
     if (mode !== 'responsive' || !payload || typeof payload !== 'object') return;
     const value = payload as { viewport?: unknown; frames?: unknown; dragging?: unknown };
@@ -364,7 +313,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     mode = action === 'mirror-demo' ? 'responsive' : 'sessions';
     rebuild();
   } else if (action === 'layout') {
-    if (payload !== 'sessions' && payload !== 'responsive' && payload !== 'compat') return;
+    if (payload !== 'sessions' && payload !== 'responsive') return;
     if (mode !== payload) { setMirror(undefined); setPicker(undefined); mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
     const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
@@ -571,7 +520,7 @@ async function verifyDesktop() {
   console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and field fill');
 }
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { comparison?.abort(); demo?.close(); });
+app.on('before-quit', () => demo?.close());
 void app.whenReady().then(async () => {
   demo = await startDemo();
   ipcMain.handle('pane:command', command);

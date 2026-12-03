@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Pane Workbench</title>
   <link rel="stylesheet" href="./shell.css">
   <script src="./shell.js" defer></script>
@@ -18,10 +18,6 @@
         <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M9.5 14.5h-6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5"/><rect x="11" y="8" width="6.5" height="8" rx="1.5"/></svg>
         반응형 보기
       </button>
-      <button type="button" data-mode="compat" aria-pressed="false">
-        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 17.5 5v4.5c0 3.3-3 6.1-7.5 8-4.5-1.9-7.5-4.7-7.5-8V5L10 2.5Z"/><path d="m6.8 9.8 2.2 2.3 4.1-4.2"/></svg>
-        호환성 검사
-      </button>
     </nav>
     <div class="identity"><span aria-hidden="true" class="mark"></span><strong>Pane Workbench</strong></div>
   </header>
@@ -34,7 +30,7 @@
       <span class="visually-hidden">주소</span>
       <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="웹 주소 입력 · localhost:3000">
     </label>
-    <button class="primary" id="address-submit" type="submit">모두 열기</button>
+    <button class="primary" type="submit">모두 열기</button>
     <button id="demo" class="demo" type="button">데모 열기</button>
   </form>
   <p id="notice" role="status">주소를 입력하거나 데모에서 두 역할로 로그인해 보세요.</p>
@@ -48,29 +44,7 @@
     <button type="button" id="mirror-toggle" aria-pressed="false" disabled title="표시된 로컬 테스트 요소만 동기화">동기화 꺼짐</button>
     <div class="tray-meta"><span class="badge" id="engine">Chromium</span><span id="pane-count"></span></div>
   </section>
-  <section id="compare-tray" aria-label="브라우저 비교 설정" hidden>
-    <label for="compare-size">요청 화면 크기</label>
-    <select id="compare-size"></select>
-    <span>Chrome · Safari 실제 브라우저</span>
-    <button id="safari-check" type="button" hidden>Safari 연결 확인</button>
-    <button id="safari-setup" type="button" hidden>Safari 자동화 설정</button>
-  </section>
-  <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0">
-    <section id="panes" aria-label="화면별 도구"></section>
-    <section id="compare-panel" aria-label="Chrome·Safari 비교 결과" hidden>
-      <div class="compare-heading">
-        <h1>브라우저 호환성 검사</h1>
-        <p id="safari-setup-note" role="status" hidden></p>
-        <p id="compare-note" role="status">주소와 크기를 고르고 비교를 실행하세요. 모바일 크기는 데스크톱 브라우저에서의 폭 비교예요.</p>
-      </div>
-      <div id="compare-results" class="compare-results"></div>
-      <section id="compare-features" hidden>
-        <h2>페이지에서 확인한 웹 기능</h2>
-        <p>사이트가 넣은 폴리필이 결과에 포함될 수 있어요.</p>
-        <table><thead><tr><th scope="col">기능</th><th scope="col">Chrome</th><th scope="col">Safari</th></tr></thead><tbody></tbody></table>
-      </section>
-    </section>
-  </div>
+  <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0"><section id="panes" aria-label="화면별 도구"></section></div>
   <template id="pane-tools">
     <article class="pane-card">
       <div class="pane-tools">
