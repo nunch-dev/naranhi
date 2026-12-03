@@ -8,19 +8,30 @@
   <script src="./dist/shell.js" defer></script>
 </head>
 <body>
-  <header>
-    <div class="identity"><span aria-hidden="true" class="mark"></span><strong>Pane Workbench</strong><span class="badge" id="engine">Chromium</span></div>
+  <header class="browser-tabs">
     <nav aria-label="보기 방식">
-      <button type="button" data-mode="sessions" aria-pressed="true">계정 비교</button>
-      <button type="button" data-mode="responsive" aria-pressed="false">반응형 보기</button>
+      <button type="button" data-mode="sessions" aria-pressed="true">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M10 5v10"/></svg>
+        계정 비교
+      </button>
+      <button type="button" data-mode="responsive" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M9.5 14.5h-6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5"/><rect x="11" y="8" width="6.5" height="8" rx="1.5"/></svg>
+        반응형 보기
+      </button>
     </nav>
-    <button id="demo" class="demo" type="button">데모 열기</button>
+    <div class="identity"><span aria-hidden="true" class="mark"></span><strong>Pane Workbench</strong></div>
   </header>
   <form id="address">
-    <label for="url">주소</label>
-    <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="localhost:3000 또는 https://example.com">
+    <button type="button" class="icon-button" id="refresh" aria-label="새로고침" title="새로고침">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 9.5a6.5 6.5 0 1 0-1.6 4.7M16.5 4.5v5h-5"/></svg>
+    </button>
+    <label class="address-field" for="url">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3a11 11 0 0 1 0 14m0-14a11 11 0 0 0 0 14"/></svg>
+      <span class="visually-hidden">주소</span>
+      <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="웹 주소 입력 · localhost:3000">
+    </label>
     <button class="primary" type="submit">모두 열기</button>
-    <button type="button" id="refresh">새로고침</button>
+    <button id="demo" class="demo" type="button">데모 열기</button>
   </form>
   <p id="notice" role="status">주소를 입력하거나 데모에서 두 역할로 로그인해 보세요.</p>
   <section id="preset-tray" aria-label="기기 프리셋">
@@ -31,7 +42,7 @@
     <button type="button" id="field-fill" disabled title="미리보기에서 동기화할 입력란을 직접 고르기" aria-pressed="false">입력란 고르기</button>
     <button type="button" id="mirror-demo" title="로컬 동작 동기화 예제">동기화 데모</button>
     <button type="button" id="mirror-toggle" aria-pressed="false" disabled title="표시된 로컬 테스트 요소만 동기화">동기화 꺼짐</button>
-    <span id="pane-count"></span>
+    <div class="tray-meta"><span class="badge" id="engine">Chromium</span><span id="pane-count"></span></div>
   </section>
   <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0"><section id="panes" aria-label="화면별 도구"></section></div>
   <template id="pane-tools">
@@ -53,7 +64,12 @@
       <span class="status"></span>
       </div>
       </div>
-      <div class="frame-preview" aria-hidden="true"><span>미리보기</span></div>
+      <div class="frame-preview" aria-hidden="true">
+        <span class="frame-empty">
+          <svg class="icon" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M3 8h14m-10-2h.01m2.5 0h.01"/></svg>
+          <span>웹페이지 미리보기</span>
+        </span>
+      </div>
       <div class="frame-footer">
         <span class="frame-scale"></span>
         <div class="frame-view-controls">

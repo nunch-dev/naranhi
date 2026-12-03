@@ -30,6 +30,7 @@ declare global { interface Window {
   };
 }
 }
+document.body.classList.toggle('macos', navigator.platform.startsWith('Mac'));
 const byId = (id: string) => document.getElementById(id)!;
 const url = byId('url') as HTMLInputElement;
 const notice = byId('notice');

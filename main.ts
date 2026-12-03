@@ -121,7 +121,7 @@ function bounds() {
   if (mode === 'sessions') {
     layout(width, height, active.length).forEach((rect, i) => {
       active[i].view.setBounds(rect);
-      active[i].view.setVisible(true);
+      active[i].view.setVisible(Boolean(url));
     });
     return;
   }
@@ -138,7 +138,7 @@ function bounds() {
     const rect = scene.frames.get(p.id);
     if (!rect) { p.view.setVisible(false); continue; }
     const visible = visibleFrameBounds(rect, area);
-    p.view.setVisible(!!visible);
+    p.view.setVisible(!!visible && Boolean(url));
     if (visible) p.view.setBounds({ ...visible, x: x + visible.x, y: y + visible.y });
     const preset = findDevice(p.device?.id);
     const contents = p.view.webContents;
@@ -381,7 +381,10 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   state();
 }
 function createWindow() {
-  win = new BaseWindow({ width: 1360, height: 850, minWidth: 850, minHeight: 550, title: 'Pane Workbench', backgroundColor: '#111827' });
+  win = new BaseWindow({
+    width: 1360, height: 850, minWidth: 850, minHeight: 550, title: 'Pane Workbench', backgroundColor: '#f8fafd',
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {})
+  });
   ui = new WebContentsView({ webPreferences: { ...hardened, preload } });
   ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   ui.webContents.on('will-navigate', e => e.preventDefault());
