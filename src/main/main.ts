@@ -23,7 +23,7 @@ const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false
 type Pane = { id: string; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; rendererNavigation?: boolean };
 let win: BaseWindow, ui: WebContentsView;
 let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
-let mode: Mode = 'sessions';
+let mode: Mode = 'responsive';
 let active: Pane[] = [];
 let url = '';
 // Responsive frames show one profile at several sizes. The leader is the frame
@@ -119,7 +119,7 @@ function state() {
     actionEnabled: Boolean(actionSync),
     actionAddress: actionSync && reference && followableActionURL(reference.view.webContents.getURL(), actionSync.origin),
     chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
-    presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, foldable: !!p.open })),
+    presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open })),
     items: active.map(p => {
       const preset = findDevice(p.device?.id);
       const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
@@ -492,7 +492,7 @@ async function verifyDesktop() {
   };
   const click = (selector: string) => ui.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const select = (preset: string) => ui.webContents.executeJavaScript(
-    '(() => {const el = document.querySelector("#preset"); el.value = ' + JSON.stringify(preset) + '; el.dispatchEvent(new Event("change"));})()'
+    '(() => {document.querySelector("#preset").click(); document.getElementById("preset-option-" + ' + JSON.stringify(preset) + ').click();})()'
   );
   await waitUntil(() => !!frameScene?.frames.get(active[0].id), 'Responsive frame geometry must reach the main process');
   const beforeResize = frameScene!.frames.get(active[0].id)!;

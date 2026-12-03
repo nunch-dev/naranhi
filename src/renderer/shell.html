@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Pane Workbench</title>
   <link rel="stylesheet" href="./shell.css">
   <script src="./shell.js" defer></script>
@@ -10,13 +10,13 @@
 <body>
   <header class="browser-tabs">
     <nav aria-label="보기 방식">
-      <button type="button" data-mode="sessions" aria-pressed="true">
-        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M10 5v10"/></svg>
-        계정 비교
-      </button>
-      <button type="button" data-mode="responsive" aria-pressed="false">
+      <button type="button" data-mode="responsive" aria-pressed="true">
         <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M9.5 14.5h-6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5"/><rect x="11" y="8" width="6.5" height="8" rx="1.5"/></svg>
         반응형 보기
+      </button>
+      <button type="button" data-mode="sessions" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M10 5v10"/></svg>
+        계정 비교
       </button>
     </nav>
     <div class="identity"><span aria-hidden="true" class="mark"></span><strong>Pane Workbench</strong></div>
@@ -30,17 +30,34 @@
       <span class="visually-hidden">주소</span>
       <input id="url" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="웹 주소 입력 · localhost:3000">
     </label>
-    <button class="primary" type="submit">모두 열기</button>
+    <button class="primary" id="address-submit" type="submit">모두 열기</button>
   </form>
   <p id="notice" role="status">비교할 웹페이지 주소를 입력하세요.</p>
   <section id="preset-tray" aria-label="기기 프리셋">
-    <label for="preset">기기 프리셋</label>
-    <select id="preset" disabled></select>
+    <span id="preset-label">기기 프리셋</span>
+    <div class="preset-picker">
+      <button type="button" id="preset" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="preset-label preset-current" disabled>
+        <span class="preset-mock"></span>
+        <span id="preset-current"></span>
+        <span class="preset-size"></span>
+        <svg class="icon chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+      </button>
+      <div id="preset-menu" hidden>
+        <div id="preset-list" role="listbox" aria-labelledby="preset-label" tabindex="-1"></div>
+        <aside id="preset-preview">
+          <div class="preview-stage"></div>
+          <strong class="preview-name"></strong>
+          <span class="preview-meta"></span>
+        </aside>
+      </div>
+    </div>
     <button type="button" id="add-device" disabled>화면 추가</button>
     <button type="button" id="add-pair" disabled>접힘·펼침 함께</button>
     <div class="tray-meta"><span class="badge" id="engine">Chromium</span><span id="pane-count"></span></div>
   </section>
-  <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0"><section id="panes" aria-label="화면별 도구"></section></div>
+  <div id="canvas" role="region" aria-label="미리보기 작업 공간" tabindex="0">
+    <section id="panes" aria-label="화면별 도구"></section>
+  </div>
   <template id="pane-tools">
     <article class="pane-card">
       <div class="pane-tools">
