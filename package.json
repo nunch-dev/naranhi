@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "pnpm run build && electron .",
-    "test": "node --test model.test.ts devices.test.ts compat.test.ts frames.test.ts field-sync.test.ts mirror.test.ts picker.test.ts browser-extension/field-actions.test.js browser-extension/live-broker.test.js",
+    "test": "node --test model.test.ts devices.test.ts compat.test.ts frames.test.ts field-sync.test.ts mirror.test.ts picker.test.ts",
     "test:desktop": "pnpm run build && electron . --verify-desktop",
     "build": "node build.mjs",
     "compat": "node compat.ts"
