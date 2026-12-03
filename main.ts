@@ -11,7 +11,7 @@ import { startDemo } from './demo.ts';
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
 const shellURL = new URL('../shell.html', import.meta.url);
-const preload = fileURLToPath(new URL('../preload.cjs', import.meta.url));
+const preload = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 type Pane = { view: WebContentsView; profile: Profile; error: string };
 let win: BaseWindow, ui: WebContentsView;

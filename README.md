@@ -4,11 +4,11 @@ Sizzy의 사용 흐름을 참고해 독립적으로 만드는 개인용 반응�
 
 ## 실행 (macOS 우선)
 
-Node.js 24 이상과 npm이 필요하다.
+Node.js 24 이상과 pnpm 12.16.1이 필요하다. 앱 코드는 메인 프로세스, 화면, preload 모두 TypeScript로 작성한다.
 
 ```sh
-npm install
-npm start
+pnpm install --frozen-lockfile
+pnpm start
 ```
 
 | 보기 | 이 버전에서 할 수 있는 일 |
@@ -23,9 +23,9 @@ npm start
 ## 검증
 
 ```sh
-npm test
-npm run build
-npm run test:desktop
+pnpm test
+pnpm run build
+pnpm run test:desktop
 ```
 
 첫 명령은 URL 정책, 프로필 구분과 레이아웃 계산을 검증한다. 데스크톱 검증은 실제 Electron과 GUI 환경이 필요하다. 임시 Electron 프로필에서 로그인/로그아웃, 쿠키·로컬 스토리지 분리, 공유 모드, 창 리사이즈 전후 CSS 뷰포트를 검사한다.
