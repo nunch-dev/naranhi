@@ -43,3 +43,10 @@ export function movedFrameOrder<T>(items: readonly T[], from: number, to: number
   result.splice(to, 0, item);
   return result;
 }
+
+export function frameDropIndex(count: number, from: number, over: number, side: 'before' | 'after'): number | undefined {
+  if (![from, over].every(i => Number.isInteger(i) && i >= 0 && i < count) || from === over) return;
+  const boundary = over + (side === 'after' ? 1 : 0);
+  const insertion = boundary - (from < boundary ? 1 : 0);
+  return insertion !== from ? insertion : undefined;
+}

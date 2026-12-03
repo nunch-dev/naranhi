@@ -14,6 +14,8 @@ import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices,
 import type { DeviceChoice } from './devices.ts';
 import { makeFieldScript, validateFieldSync } from './field-sync.ts';
 import { mirrorPageKey, parseMirrorEvent, sameMirrorPage } from './mirror.ts';
+import { parsePickField, samePickPage, validPickValue } from './picker.ts';
+import type { PickField } from './picker.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
@@ -28,6 +30,8 @@ let mode: Mode = 'sessions';
 let active: Pane[] = [];
 let url = '';
 let mirroredPage: string | undefined;
+let picker: { phase: 'picking' } | { phase: 'active'; url: string; field: PickField; source: string } | undefined;
+const pickerMatches = new Set<string>();
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
 type Selection = { id: string; profile: Profile; device?: DeviceChoice };
 const selected: Record<Mode, Selection[]> = {
@@ -56,19 +60,34 @@ function make({ id, profile, device }: Selection): Pane {
     if (details.isMainFrame && !details.isSameDocument) {
       p.ready = false;
       p.appliedMetrics = undefined;
+      pickerMatches.delete(p.id);
+      if (picker?.phase === 'active' && picker.source === p.id &&
+          !samePickPage(picker.url, details.url)) setPicker(undefined);
     }
+  });
+  view.webContents.on('did-navigate-in-page', (_event, address, isMainFrame) => {
+    if (!isMainFrame || !active.includes(p) || !picker) return;
+    if (picker.phase === 'active' && samePickPage(picker.url, address)) return;
+    pickerMatches.delete(p.id);
+    if (picker.phase === 'active' && picker.source === p.id) setPicker(undefined);
+    else configurePicker(p);
+    state();
   });
   view.webContents.on('did-start-loading', () => { p.error = ''; state(); });
   view.webContents.on('dom-ready', () => {
     p.ready = true;
     if (active.includes(p)) {
       configureMirror(p);
+      configurePicker(p);
       bounds();
+      state();
     }
   });
   view.webContents.on('render-process-gone', () => {
     p.ready = false;
     p.appliedMetrics = undefined;
+    pickerMatches.delete(p.id);
+    if (picker?.phase === 'active' && picker.source === p.id) setPicker(undefined);
     p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
     state();
   });
@@ -81,13 +100,16 @@ function make({ id, profile, device }: Selection): Pane {
 function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   ui.webContents.send('pane:state', {
-    mode, url, mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
+    mode, url, pickerAvailable: mode === 'responsive' && active.length >= 2 &&
+      active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL())),
+    pickerPhase: picker?.phase ?? 'off', pickerCount: pickerMatches.size,
+    mirrorAvailable: mode === 'responsive' && !!mirrorPageKey(url), mirrorEnabled: !!mirroredPage, chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
     presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, foldable: !!p.open })),
     items: active.map(p => {
       const preset = findDevice(p.device?.id);
       const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
       return {
-        id: p.id, profile: p.profile, status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
+        id: p.id, profile: p.profile, pickerMatch: pickerMatches.has(p.id), status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
         preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen }
       };
     })
@@ -133,6 +155,7 @@ function mount(p: Pane) {
   win.contentView.addChildView(p.view);
 }
 function closePane(p: Pane) {
+  pickerMatches.delete(p.id);
   win.contentView.removeChildView(p.view);
   p.view.webContents.close();
 }
@@ -173,6 +196,56 @@ function mirrorEvent(e: IpcMainEvent, raw: unknown) {
   }
 }
 
+function configurePicker(p: Pane) {
+  const contents = p.view.webContents;
+  if (contents.isDestroyed() || !p.ready) return;
+  const address = contents.getURL();
+  const config = mode === 'responsive' && picker && samePickPage(address, address)
+    ? picker.phase === 'picking'
+      ? { url: address, phase: 'picking' as const }
+      : samePickPage(picker.url, address) ? { url: picker.url, phase: 'active' as const, field: picker.field } : null
+    : null;
+  contents.send('picker:config', config);
+}
+function setPicker(next: typeof picker) {
+  picker = next;
+  pickerMatches.clear();
+  active.forEach(configurePicker);
+}
+function pickSender(e: IpcMainEvent) {
+  if (mode !== 'responsive' || !picker || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return;
+  const address = e.senderFrame.url;
+  if (!samePickPage(address, e.sender.getURL())) return;
+  const pane = active.find(p => p.ready && p.view.webContents === e.sender);
+  if (pane) return { pane, address };
+}
+function pickerPicked(e: IpcMainEvent, raw: unknown) {
+  const sender = pickSender(e);
+  const field = parsePickField(raw);
+  if (!sender || picker?.phase !== 'picking' || !field) return;
+  setPicker({ phase: 'active', url: sender.address, field, source: sender.pane.id });
+  state();
+}
+function pickerMatch(e: IpcMainEvent, matched: unknown) {
+  const sender = pickSender(e);
+  if (!sender || picker?.phase !== 'active' || !samePickPage(picker.url, sender.address) || typeof matched !== 'boolean') return;
+  if (pickerMatches.has(sender.pane.id) === matched) return;
+  if (matched) pickerMatches.add(sender.pane.id);
+  else pickerMatches.delete(sender.pane.id);
+  state();
+}
+function pickerInput(e: IpcMainEvent, raw: unknown) {
+  const sender = pickSender(e);
+  if (!sender || picker?.phase !== 'active' || !samePickPage(picker.url, sender.address) || !raw || typeof raw !== 'object') return;
+  const { value } = raw as { value?: unknown };
+  if (!validPickValue(value)) return;
+  for (const p of active) {
+    const contents = p.view.webContents;
+    if (p === sender.pane || !p.ready || contents.isDestroyed() || contents.isCrashed() || !samePickPage(picker.url, contents.getURL())) continue;
+    contents.send('picker:apply', { url: picker.url, field: picker.field, value });
+  }
+}
+
 function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: unknown) {
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
@@ -203,10 +276,20 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       try { return await contents.executeJavaScript(script); } catch { return 'unavailable'; }
     }));
   }
-  if (action === 'mirror-toggle') {
+  if (action === 'picker-toggle') {
+    if (picker) setPicker(undefined);
+    else {
+      if (mode !== 'responsive' || active.length < 2 || !active.some(p => p.ready && samePickPage(p.view.webContents.getURL(), p.view.webContents.getURL()))) {
+        throw new Error('웹페이지를 열고 화면을 두 개 이상 준비해 주세요.');
+      }
+      setMirror(undefined);
+      setPicker({ phase: 'picking' });
+    }
+  } else if (action === 'mirror-toggle') {
     if (payload === true && (mode !== 'responsive' || !mirrorPageKey(url))) {
       throw new Error('동작 동기화는 localhost 테스트 페이지에서만 켤 수 있어요.');
     }
+    if (payload === true) setPicker(undefined);
     setMirror(payload === true ? url : undefined);
   } else if (action === 'frame-move' && mode === 'responsive') {
     const from = active.findIndex(p => p.id === payload);
@@ -220,16 +303,18 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   } else if (action === 'open') {
     url = webURL(payload);
     setMirror(undefined);
+    setPicker(undefined);
     active.forEach(p => void load(p, url));
   } else if (action === 'demo' || action === 'mirror-demo') {
     if (!demo) throw new Error('데모를 시작하지 못했어요.');
     setMirror(undefined);
+    setPicker(undefined);
     url = demo.url;
     mode = action === 'mirror-demo' ? 'responsive' : 'sessions';
     rebuild();
   } else if (action === 'layout') {
     if (payload !== 'sessions' && payload !== 'responsive') return;
-    if (mode !== payload) { setMirror(undefined); mode = payload; rebuild(); }
+    if (mode !== payload) { setMirror(undefined); setPicker(undefined); mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
     const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
     if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
@@ -251,6 +336,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       active.splice(payload, 1);
       selected.responsive.splice(payload, 1);
       closePane(p);
+      if (active.length < 2 || (picker?.phase === 'active' && picker.source === p.id)) setPicker(undefined);
       bounds();
     }
     if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id)?.open) {
@@ -413,6 +499,18 @@ async function verifyDesktop() {
   await click('#panes article:first-child .move-right');
   await waitUntil(() => active[1] === portrait, 'Arrow control must reorder the original frame');
   assert.equal(active[0], neighbor);
+  const indicator = await ui.webContents.executeJavaScript(`(() => {
+    const cards = document.querySelectorAll('#panes article');
+    const transfer = new DataTransfer();
+    cards[1].querySelector('.frame-reorder').dispatchEvent(new DragEvent('dragstart', {bubbles:true,dataTransfer:transfer}));
+    const target = cards[2], r = target.getBoundingClientRect();
+    target.dispatchEvent(new DragEvent('dragover', {bubbles:true,clientX:r.right-1,dataTransfer:transfer}));
+    const shown = target.dataset.dropLabel;
+    target.dispatchEvent(new DragEvent('drop', {bubbles:true,clientX:r.right-1,dataTransfer:transfer}));
+    return shown;
+  })()`);
+  assert.equal(indicator, '3번째 자리');
+  await waitUntil(() => active[2] === portrait, 'Dropping must use the shown insertion index');
   const statuses = await ui.webContents.executeJavaScript('window.pane.command("field-fill", "#sample-search", "search fixture")');
   assert.ok(statuses.every((s: string) => s === 'filled'), 'The same safe field should fill in each loaded demo');
   assert.equal(await portrait.view.webContents.executeJavaScript('document.querySelector("#sample-search").value'), 'search fixture');
@@ -424,6 +522,9 @@ void app.whenReady().then(async () => {
   demo = await startDemo();
   ipcMain.handle('pane:command', command);
   ipcMain.on('mirror:event', mirrorEvent);
+  ipcMain.on('picker:picked', pickerPicked);
+  ipcMain.on('picker:match', pickerMatch);
+  ipcMain.on('picker:input', pickerInput);
   createWindow();
   if (verify) {
     const timer = setTimeout(() => { console.error('Desktop verification timed out'); app.exit(1); }, 20000);

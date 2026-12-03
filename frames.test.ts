@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dragFrameScale, fitFrame, frameRect, movedFrameOrder, visibleFrameBounds } from './frames.ts';
+import { dragFrameScale, fitFrame, frameRect, frameDropIndex, movedFrameOrder, visibleFrameBounds } from './frames.ts';
 
 test('resizing keeps each portrait or landscape preset within one pixel of its ratio', () => {
   for (const screen of [{ width: 360, height: 800 }, { width: 890, height: 626 }, { width: 1440, height: 900 }]) {
@@ -36,4 +36,14 @@ test('reordering preserves frame objects without mutating original order', () =>
   assert.deepEqual(initial, [left, middle, right]);
   assert.equal(movedFrameOrder(initial, -1, 0), undefined);
   assert.equal(movedFrameOrder(initial, 0, 0), undefined);
+});
+
+
+test('drop marker and destination use the same before/after insertion index', () => {
+  assert.equal(frameDropIndex(5, 0, 2, 'before'), 1);
+  assert.equal(frameDropIndex(5, 0, 2, 'after'), 2);
+  assert.equal(frameDropIndex(5, 4, 1, 'before'), 1);
+  assert.equal(frameDropIndex(5, 4, 1, 'after'), 2);
+  assert.equal(frameDropIndex(5, 0, 1, 'before'), undefined);
+  assert.equal(frameDropIndex(5, 4, 4, 'after'), undefined);
 });

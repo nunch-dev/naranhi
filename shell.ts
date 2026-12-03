@@ -1,4 +1,4 @@
-import { defaultFrameScale, dragFrameScale, fitFrame } from './frames.ts';
+import { defaultFrameScale, dragFrameScale, fitFrame, frameDropIndex } from './frames.ts';
 import type { FrameSize } from './frames.ts';
 
 type PaneState = {
@@ -6,11 +6,15 @@ type PaneState = {
   url: string;
   chromium: string;
   maxPanes: number;
+  pickerAvailable: boolean;
+  pickerPhase: 'off' | 'picking' | 'active';
+  pickerCount: number;
   mirrorAvailable: boolean;
   mirrorEnabled: boolean;
   presets: Array<{ id: string; name: string; group: string; foldable: boolean }>;
   items: Array<{
     id: string;
+    pickerMatch: boolean;
     profile: 'shared' | 'a' | 'b' | 'guest';
     status: string;
     preset?: {
@@ -32,9 +36,11 @@ const notice = byId('notice');
 const panes = byId('panes');
 const canvas = byId('canvas');
 const fill = byId('field-fill') as HTMLButtonElement;
-const fieldDialog = byId('field-dialog') as HTMLDialogElement;
 const mirror = byId('mirror-toggle') as HTMLButtonElement;
 let draggedFrame: string | undefined;
+let dropPlacement: { over: string; side: 'before' | 'after'; index: number } | undefined;
+let dragScrollDirection = 0;
+let dragScrollFrame = 0;
 const scales = new Map<string, number>();
 let sceneScheduled = false;
 let drag: { id: string; pointer: number; x: number; y: number; start: number; screen: FrameSize } | undefined;
@@ -53,7 +59,7 @@ function syncFrames() {
     });
     void window.pane.command('frame-scene', {
       viewport: { x: area.x, y: area.y, width: canvas.clientWidth, height: canvas.clientHeight },
-      frames, dragging: !!drag || !!draggedFrame || fieldDialog.open
+      frames, dragging: !!drag || !!draggedFrame
     }).catch(() => {});
   });
 }
@@ -122,6 +128,36 @@ function moveCard(card: HTMLElement, delta: number) {
   const target = items[from + delta];
   if (from >= 0 && target) void command('frame-move', card.dataset.pane, target.id);
 }
+function clearDropHint() {
+  dropPlacement = undefined;
+  for (const node of panes.querySelectorAll<HTMLElement>('[data-drop-side]')) {
+    delete node.dataset.dropSide;
+    delete node.dataset.dropLabel;
+  }
+}
+function guideDrop(card: HTMLElement, clientX: number) {
+  const items = shownState?.items ?? [];
+  const from = items.findIndex(p => p.id === draggedFrame);
+  const over = items.findIndex(p => p.id === card.dataset.pane);
+  const rect = card.getBoundingClientRect();
+  const side = clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+  const index = frameDropIndex(items.length, from, over, side);
+  if (index === undefined || !card.dataset.pane) {
+    clearDropHint();
+    return;
+  }
+  if (dropPlacement?.over === card.dataset.pane && dropPlacement.side === side) return;
+  clearDropHint();
+  dropPlacement = { over: card.dataset.pane, side, index };
+  card.dataset.dropSide = side;
+  card.dataset.dropLabel = (index + 1) + '번째 자리';
+}
+function runDragScroll() {
+  dragScrollFrame = 0;
+  if (!draggedFrame || !dragScrollDirection) return;
+  canvas.scrollLeft += dragScrollDirection * 14;
+  dragScrollFrame = requestAnimationFrame(runDragScroll);
+}
 function setupReorder(card: HTMLElement) {
   const handle = card.querySelector<HTMLElement>('.frame-reorder')!;
   handle.addEventListener('dragstart', e => {
@@ -129,23 +165,35 @@ function setupReorder(card: HTMLElement) {
     draggedFrame = card.dataset.pane;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', 'pane-workbench');
-    syncFrames();
+    // Let Chromium capture the drag image before dimming the origin card.
+    requestAnimationFrame(() => {
+      if (draggedFrame !== card.dataset.pane) return;
+      card.classList.add('reorder-source');
+      canvas.classList.add('reordering');
+      message('카드 왼쪽이나 오른쪽으로 옮기면 들어갈 자리가 표시돼요.');
+      syncFrames();
+    });
   });
   card.addEventListener('dragover', e => {
-    if (!draggedFrame || draggedFrame === card.dataset.pane) return;
+    if (!draggedFrame) return;
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    card.classList.add('drop-target');
+    guideDrop(card, e.clientX);
+    if (e.dataTransfer) e.dataTransfer.dropEffect = dropPlacement ? 'move' : 'none';
   });
   card.addEventListener('dragleave', e => {
-    if (!(e.relatedTarget instanceof Node) || !card.contains(e.relatedTarget)) card.classList.remove('drop-target');
+    if (dropPlacement?.over === card.dataset.pane && (!(e.relatedTarget instanceof Node) || !card.contains(e.relatedTarget))) clearDropHint();
   });
   card.addEventListener('drop', e => {
     if (!draggedFrame) return;
     e.preventDefault();
+    guideDrop(card, e.clientX);
     const from = draggedFrame;
+    const index = dropPlacement?.index;
+    const target = index === undefined ? undefined : shownState?.items[index];
     finishReorder();
-    if (from !== card.dataset.pane) void command('frame-move', from, card.dataset.pane);
+    if (target && from !== target.id) {
+      void command('frame-move', from, target.id).then(() => message((index! + 1) + '번째 자리로 옮겼어요.'));
+    }
   });
   handle.addEventListener('dragend', finishReorder);
   card.querySelector<HTMLButtonElement>('.move-left')!.onclick = () => moveCard(card, -1);
@@ -154,9 +202,25 @@ function setupReorder(card: HTMLElement) {
 function finishReorder() {
   if (!draggedFrame) return;
   draggedFrame = undefined;
-  for (const card of panes.querySelectorAll('.drop-target')) card.classList.remove('drop-target');
+  dragScrollDirection = 0;
+  if (dragScrollFrame) cancelAnimationFrame(dragScrollFrame);
+  dragScrollFrame = 0;
+  canvas.classList.remove('reordering');
+  clearDropHint();
+  for (const card of panes.querySelectorAll('.reorder-source')) card.classList.remove('reorder-source');
+  message('카드 이름 옆 손잡이로 화면 순서를 바꿀 수 있어요.');
   syncFrames();
 }
+canvas.addEventListener('dragover', e => {
+  if (!draggedFrame) return;
+  e.preventDefault();
+  const area = canvas.getBoundingClientRect();
+  dragScrollDirection = e.clientX - area.left < 42 ? -1 : area.right - e.clientX < 42 ? 1 : 0;
+  if (dragScrollDirection && !dragScrollFrame) dragScrollFrame = requestAnimationFrame(runDragScroll);
+});
+canvas.addEventListener('dragleave', e => {
+  if (!(e.relatedTarget instanceof Node) || !canvas.contains(e.relatedTarget)) dragScrollDirection = 0;
+});
 function endDrag() {
   drag = undefined;
   canvas.classList.remove('dragging');
@@ -170,39 +234,9 @@ canvas.addEventListener('wheel', e => {
   const distance = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * canvas.clientWidth : e.deltaY;
   canvas.scrollLeft += distance;
 }, { passive: false });
-fill.onclick = () => {
-  byId('field-result').textContent = '';
-  fieldDialog.showModal();
-  syncFrames();
-};
-byId('field-close').onclick = () => fieldDialog.close();
-fieldDialog.addEventListener('close', () => {
-  (byId('field-value') as HTMLInputElement).value = '';
-  byId('field-result').textContent = '';
-  syncFrames();
-});
-byId('field-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const selector = (byId('field-selector') as HTMLInputElement).value;
-  const value = (byId('field-value') as HTMLInputElement).value;
-  const result = byId('field-result');
-  const apply = byId('field-apply') as HTMLButtonElement;
-  apply.disabled = true;
-  try {
-    const statuses = await window.pane.command('field-fill', selector, value) as string[];
-    const applied = statuses.filter(s => s === 'filled').length;
-    const reasons: Record<string, string> = {
-      'blocked': '민감하거나 편집 불가', 'not-visible': '숨김', 'ambiguous': '여러 요소와 일치',
-      'invalid-selector': '잘못된 선택자', 'missing': '일치 요소 없음', 'unsupported': '지원하지 않는 필드',
-      'origin-mismatch': '다른 사이트', 'unavailable': '페이지 준비 안 됨'
-    };
-    const skipped = new Map<string, number>();
-    for (const status of statuses) if (status !== 'filled') skipped.set(status, (skipped.get(status) ?? 0) + 1);
-    result.textContent = applied + ' / ' + statuses.length + '개 화면에 적용' +
-      (skipped.size ? ' · ' + [...skipped].map(([status, count]) => (reasons[status] ?? '건너뜀') + ' ' + count).join(', ') : '');
-  } catch (error) {
-    result.textContent = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : '입력하지 못했어요.';
-  } finally { apply.disabled = false; }
+fill.onclick = () => void command('picker-toggle');
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && shownState?.pickerPhase === 'picking') void command('picker-toggle');
 });
 mirror.onclick = () => void command('mirror-toggle', !shownState?.mirrorEnabled);
 byId('mirror-demo').onclick = () => void command('mirror-demo');
@@ -250,6 +284,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.o
 function render(state: PaneState) {
   const { mode, url: nextURL, items, presets, chromium } = state;
   const previousMode = shownState?.mode;
+  const previousPicker = shownState?.pickerPhase;
   const previousIds = shownState?.items.map(p => p.id).join(',');
   shownState = state;
   if (nextURL !== shownURL) { shownURL = nextURL; url.value = nextURL; }
@@ -296,6 +331,8 @@ function render(state: PaneState) {
     status.textContent = status.title = item.status;
     const name = card.querySelector<HTMLElement>('.device')!;
     name.textContent = name.title = item.preset?.name ?? (i === 0 ? '왼쪽' : '오른쪽');
+    const badge = card.querySelector<HTMLElement>('.picker-match')!;
+    badge.hidden = state.pickerPhase !== 'active' || !item.pickerMatch;
     const detail = card.querySelector<HTMLElement>('.metrics')!;
     const screen = item.preset?.screen;
     detail.textContent = screen ? screen.width + '×' + screen.height + (item.preset?.foldable ? (item.preset.posture === 'open' ? ' · 펼침' : ' · 접힘') : '') : '';
@@ -312,7 +349,19 @@ function render(state: PaneState) {
   if (mode === 'responsive') {
     for (const id of scales.keys()) if (!items.some(p => p.id === id)) scales.delete(id);
   }
-  fill.disabled = mode !== 'responsive' || !nextURL;
+  fill.disabled = !state.pickerAvailable && state.pickerPhase === 'off';
+  fill.textContent = state.pickerPhase === 'picking' ? '선택 취소' : state.pickerPhase === 'active' ? '입력 동기화 끄기' : '입력란 고르기';
+  fill.setAttribute('aria-pressed', String(state.pickerPhase !== 'off'));
+  canvas.classList.toggle('picking', state.pickerPhase === 'picking');
+  if (state.pickerPhase === 'picking' && previousPicker !== 'picking') {
+    message('동기화할 검색창이나 입력란을 미리보기에서 직접 클릭하세요.');
+  } else if (state.pickerPhase === 'active' && !draggedFrame) {
+    message(state.pickerCount >= 2
+      ? '입력란 ' + state.pickerCount + '개 연결됨. 연결된 입력란에 입력하면 다른 화면도 따라갑니다.'
+      : '입력란 선택됨. 다른 화면에서 같은 페이지와 입력란을 열어 주세요.');
+  } else if (state.pickerPhase === 'off' && previousPicker && previousPicker !== 'off') {
+    message('입력 동기화를 껐어요.');
+  }
   mirror.disabled = !state.mirrorAvailable;
   mirror.textContent = state.mirrorEnabled ? '동기화 켜짐' : '동기화 꺼짐';
   mirror.setAttribute('aria-pressed', String(state.mirrorEnabled));
