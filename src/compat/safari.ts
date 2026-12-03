@@ -65,7 +65,7 @@ export async function safariSession(request: Transport, url: string, size: Viewp
 export const captureSafari: CaptureRunner = async (url, size, signal) => {
   if (process.platform !== 'darwin') throw new Error('실제 Safari 검사는 macOS에서만 가능해요.');
   const port = await localPort();
-  const child = spawn('/usr/bin/safaridriver', ['--port', String(port)], { stdio: 'ignore' });
+  const child = spawn('/usr/bin/safaridriver', ['--port', String(port)], { detached: true, stdio: 'ignore' });
   let stopped = false;
   const ended = new Promise<void>(resolve => {
     child.once('error', () => { stopped = true; resolve(); });
@@ -80,7 +80,7 @@ export const captureSafari: CaptureRunner = async (url, size, signal) => {
     if (!result.ok) {
       const details = json.value as { error?: string; message?: string } | undefined;
       if (details?.error === 'session not created' || /remote automation|enable/i.test(details?.message ?? '')) {
-        throw new Error('Safari에서 원격 자동화를 허용한 뒤 다시 실행해 주세요.');
+        throw new Error('앱의 Safari 자동화 설정에서 승인한 뒤 다시 실행해 주세요.');
       }
       throw new Error('Safari가 검사 명령을 완료하지 못했어요.');
     }
@@ -96,7 +96,7 @@ export const captureSafari: CaptureRunner = async (url, size, signal) => {
       } catch { /* the local driver may not have opened its listener yet */ }
       await delay(120, undefined, { signal });
     }
-    if (!connected) throw new Error('Safari 자동화에 연결하지 못했어요. Safari의 원격 자동화 설정을 확인해 주세요.');
+    if (!connected) throw new Error('Safari 자동화에 연결하지 못했어요. 앱의 Safari 자동화 설정을 먼저 확인해 주세요.');
     return await safariSession(request, url, size, signal);
   } finally {
     if (!stopped) {

@@ -50,7 +50,7 @@ async function setupSafari() {
   safariSetup.disabled = addressSubmit.disabled = true;
   setupNote.hidden = false;
   setupNote.classList.remove('compare-warning');
-  setupNote.textContent = 'Safari 자동화 설정을 확인하고 있어요.';
+  setupNote.textContent = 'macOS 인증 창이 뜨면 그 창에서 승인해 주세요.';
   try {
     const result = await window.pane.command('safari-webdriver-setup');
     if (result === 'configured') {

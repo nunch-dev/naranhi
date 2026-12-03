@@ -1,47 +1,45 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 
 export type SafariSetupResult = 'configured' | 'cancelled' | 'manual' | 'unsupported';
-
 export type SafariSetupActions = {
-  confirm: (step: 'standard' | 'administrator') => Promise<boolean>;
+  confirm: () => Promise<boolean>;
   run?: (executable: string, args: readonly string[], timeout: number) => Promise<void>;
   platform?: string;
 };
-const direct = '/usr/bin/safaridriver';
-const administrator = '/usr/bin/osascript';
-// AppleScript is only used after a second explicit confirmation. The command
-// is fixed and cannot include a URL, user-provided text, password or shell args.
-const adminScript = 'do shell script "/usr/bin/safaridriver --enable" with administrator privileges';
-const execAsync = promisify(execFile);
-const execCommand = async (executable: string, args: readonly string[], timeout: number) => {
-  const child = execAsync(executable, [...args], { timeout, maxBuffer: 16_384 });
-  child.child.stdin?.end();
-  await child;
-};
 
-function errorText(error: unknown) {
-  if (!error || typeof error !== 'object') return '';
-  const { message, stderr } = error as { message?: unknown; stderr?: unknown };
-  return [message, stderr].filter(value => typeof value === 'string').join(' ');
+// The fixed command runs only through macOS authorization. A direct
+// safaridriver --enable can ask the inherited terminal for credentials.
+const adminScript = 'do shell script "/usr/bin/safaridriver --enable" with administrator privileges';
+
+export function runWithoutTerminal(executable: string, args: readonly string[], timeout: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    // Closing stdin alone is insufficient: a child in the same session may
+    // still open /dev/tty. Give the helper its own session, with no tty.
+    const child = spawn(executable, [...args], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let details = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('Safari 설정 응답 시간이 초과됐어요.'));
+    }, timeout);
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (text: string) => { details = (details + text).slice(-16384); });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(details.trim() || 'Safari 설정 명령을 완료하지 못했어요.'));
+    });
+  });
 }
 
-export async function enableSafariWebDriver({ confirm, run = execCommand, platform = process.platform }: SafariSetupActions): Promise<SafariSetupResult> {
+export async function enableSafariWebDriver({ confirm, run = runWithoutTerminal, platform = process.platform }: SafariSetupActions): Promise<SafariSetupResult> {
   if (platform !== 'darwin') return 'unsupported';
-  if (!await confirm('standard')) return 'cancelled';
+  if (!await confirm()) return 'cancelled';
   try {
-    await run(direct, ['--enable'], 60_000);
+    await run('/usr/bin/osascript', ['-e', adminScript], 120_000);
     return 'configured';
   } catch (error) {
-    const details = errorText(error);
-    if (/cancel(?:led|ed)|취소|\(-128\)/i.test(details)) return 'cancelled';
-    if (!/authoriz|authenticat|privileg|administrator|permission|not permitted|sudo|인증|관리자|권한/i.test(details)) return 'manual';
-  }
-  if (!await confirm('administrator')) return 'cancelled';
-  try {
-    await run(administrator, ['-e', adminScript], 120_000);
-    return 'configured';
-  } catch (error) {
-    return /cancel(?:led|ed)|취소|\(-128\)/i.test(errorText(error)) ? 'cancelled' : 'manual';
+    if (error instanceof Error && /cancel(?:led|ed)|취소|\(-128\)/i.test(error.message)) return 'cancelled';
+    return 'manual';
   }
 }

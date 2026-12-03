@@ -261,17 +261,14 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (mode !== 'compat' || comparison || safariSetupPending) throw new Error('진행 중인 검사를 마친 뒤 Safari 설정을 시작해 주세요.');
     safariSetupPending = true;
     return enableSafariWebDriver({
-      confirm: async step => {
+      confirm: async () => {
         if (win.isDestroyed() || mode !== 'compat') return false;
-        const isAdmin = step === 'administrator';
         const response = await dialog.showMessageBox(win, {
           type: 'warning',
           title: 'Safari 웹드라이버 설정',
-          message: isAdmin ? '관리자 권한으로 다시 시도할까요?' : 'Safari 원격 자동화를 허용할까요?',
-          detail: isAdmin
-            ? '이 맥에서 관리자 승인이 필요합니다. 계속하면 macOS의 인증 창이 뜹니다. Pane Workbench는 비밀번호를 받거나 저장하지 않습니다.'
-            : 'Apple의 Safari 웹드라이버 설정을 켭니다. 이 설정은 이 앱에만 적용되는 것이 아니며, Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
-          buttons: ['취소', isAdmin ? '관리자 승인 요청' : '활성화'],
+          message: 'Safari 원격 자동화를 허용할까요?',
+          detail: 'macOS가 관리자 인증을 요청하면 시스템 창에서 승인해 주세요. 터미널이나 Pane Workbench는 비밀번호를 받지 않습니다. 설정은 Safari의 개발자 설정에서 언제든 끌 수 있습니다.',
+          buttons: ['취소', 'macOS에서 승인'],
           defaultId: 0,
           cancelId: 0
         });

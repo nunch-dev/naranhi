@@ -1,62 +1,55 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { enableSafariWebDriver } from '../compat/safari-setup.ts';
+import { enableSafariWebDriver, runWithoutTerminal } from '../compat/safari-setup.ts';
 
 test('Safari setup does not run any command without an explicit confirmation', async () => {
   assert.equal(await enableSafariWebDriver({
-    platform: 'darwin',
-    confirm: async () => false,
+    platform: 'darwin', confirm: async () => false,
     run: async () => assert.fail('should not execute')
   }), 'cancelled');
 });
 test('unsupported platforms never ask for consent or run commands', async () => {
   assert.equal(await enableSafariWebDriver({
-    platform: 'linux',
-    confirm: async () => assert.fail(),
-    run: async () => assert.fail()
+    platform: 'linux', confirm: async () => assert.fail(), run: async () => assert.fail()
   }), 'unsupported');
 });
-test('ordinary consent executes only Apple’s fixed setup command', async () => {
-  const steps: string[] = [];
-  assert.equal(await enableSafariWebDriver({
-    platform: 'darwin',
-    confirm: async step => { steps.push(step); return true; },
-    run: async (executable, args) => {
-      assert.equal(executable, '/usr/bin/safaridriver');
-      assert.deepEqual(args, ['--enable']);
-      steps.push('executed');
-    }
-  }), 'configured');
-  assert.deepEqual(steps, ['standard', 'executed']);
-});
-test('administrator path requires a separate explicit approval', async () => {
+test('consent takes the macOS dialog path only, with a fixed command and no password input', async () => {
   const seen: string[] = [];
   assert.equal(await enableSafariWebDriver({
     platform: 'darwin',
-    confirm: async step => { seen.push(step); return step === 'standard'; },
-    run: async executable => {
+    confirm: async () => { seen.push('confirmed'); return true; },
+    run: async (executable, args) => {
       seen.push(executable);
-      throw new Error('Authorization was not granted');
+      assert.deepEqual(args, ['-e', 'do shell script "/usr/bin/safaridriver --enable" with administrator privileges']);
     }
-  }), 'cancelled');
-  assert.deepEqual(seen, ['standard', '/usr/bin/safaridriver', 'administrator']);
+  }), 'configured');
+  assert.deepEqual(seen, ['confirmed', '/usr/bin/osascript']);
 });
-test('approved admin fallback uses a fixed system prompt and never supplies a password', async () => {
+test('macOS authentication cancel never falls back to a terminal command', async () => {
   const seen: string[] = [];
   assert.equal(await enableSafariWebDriver({
     platform: 'darwin', confirm: async () => true,
-    run: async (executable, args) => {
-      seen.push(executable);
-      if (executable.endsWith('/safaridriver')) throw new Error('authentication required');
-      assert.deepEqual(args, ['-e', 'do shell script "/usr/bin/safaridriver --enable" with administrator privileges']);
-      throw new Error('User canceled. (-128)');
-    }
+    run: async executable => { seen.push(executable); throw new Error('User canceled. (-128)'); }
   }), 'cancelled');
-  assert.deepEqual(seen, ['/usr/bin/safaridriver', '/usr/bin/osascript']);
+  assert.deepEqual(seen, ['/usr/bin/osascript']);
 });
-test('unrelated failures go to the manual instructions without asking for admin', async () => {
+test('unavailable system authentication falls back to manual Safari settings only', async () => {
   assert.equal(await enableSafariWebDriver({
-    platform: 'darwin', confirm: async step => step === 'standard' || assert.fail('unnecessary prompt'),
-    run: async () => { throw new Error('safaridriver unavailable'); }
+    platform: 'darwin', confirm: async () => true,
+    run: async () => { throw new Error('Authorization unavailable'); }
   }), 'manual');
+});
+test('setup helper has no stdin terminal or controlling tty', { skip: process.platform === 'win32' }, async () => {
+  await runWithoutTerminal(process.execPath, ['-e', `
+    if (process.stdin.isTTY) throw new Error('stdin is a TTY');
+    const fs = require('node:fs');
+    let fd;
+    try { fd = fs.openSync('/dev/tty', 'r'); } catch (error) {
+      if (!['ENXIO', 'ENODEV', 'ENOENT'].includes(error.code)) throw error;
+    }
+    if (fd !== undefined) {
+      fs.closeSync(fd);
+      throw new Error('controlling terminal is accessible');
+    }
+  `], 3000);
 });
