@@ -1,2 +1,5 @@
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
 minimumReleaseAgeExclude:
   - electron@45.6.0
