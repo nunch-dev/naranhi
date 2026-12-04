@@ -54,7 +54,7 @@ export function TopBar({
   return (
     <header className="studio-topbar flex items-center justify-between gap-3 px-3.5">
       <div className="topbar-start flex shrink-0 items-center gap-3 min-w-0">
-        <div className="identity flex items-center gap-2 text-[13px] tracking-tight text-foreground whitespace-nowrap">
+        <div className="identity flex items-center gap-2 text-sm tracking-tight text-foreground whitespace-nowrap">
           <svg className="size-[18px] shrink-0 fill-none stroke-brand-ink stroke-[1.85]" viewBox="0 0 24 24" aria-hidden="true">
             <rect width="18" height="18" x="3" y="3" rx="3" />
             <path d="M10 3v18M10 12h11" />
@@ -76,8 +76,8 @@ export function TopBar({
               onClick={() => onModeChange('responsive')}
               className={
                 mode === 'responsive'
-                  ? 'h-[26px] rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
-                  : 'h-[26px] rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                  : 'h-7 rounded-[7px] px-2.5 text-[13px] text-muted-foreground hover:text-foreground'
               }
             >
               <MonitorSmartphone className={mode === 'responsive' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
@@ -94,8 +94,8 @@ export function TopBar({
               onClick={() => onModeChange('sessions')}
               className={
                 mode === 'sessions'
-                  ? 'h-[26px] rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
-                  : 'h-[26px] rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                  : 'h-7 rounded-[7px] px-2.5 text-[13px] text-muted-foreground hover:text-foreground'
               }
             >
               <Columns2 className={mode === 'sessions' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
@@ -143,7 +143,7 @@ export function TopBar({
             placeholder="웹 주소 입력 · localhost:3000"
             value={urlValue}
             onChange={e => onUrlChange(e.target.value)}
-            className="h-full border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0"
+            className="h-full border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0"
           />
         </label>
 

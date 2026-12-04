@@ -114,7 +114,7 @@ export function PaneCard({
               <GripVertical className="size-3.5" />
             </span>
           </StudioTooltip>
-          <strong className="device flex-1 truncate text-xs font-semibold text-foreground" title={deviceTitle}>
+          <strong className="device flex-1 truncate text-[13px] font-semibold text-foreground" title={deviceTitle}>
             {deviceTitle}
           </strong>
           {navLabel && (
@@ -126,7 +126,7 @@ export function PaneCard({
                     ? 'destructive'
                     : 'secondary'
               }
-              className="navigation-label px-1.5 py-0 text-[10px] font-semibold"
+              className="navigation-label px-1.5 py-0.5 text-[11.5px] font-semibold"
               data-navigation={item.navigation ?? ''}
               title={navLabel}
             >
@@ -134,7 +134,7 @@ export function PaneCard({
             </Badge>
           )}
           {metricsText && (
-            <span className="metrics shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+            <span className="metrics shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
               {metricsText}
             </span>
           )}
@@ -146,7 +146,7 @@ export function PaneCard({
             hidden={mode === 'responsive'}
             value={item.profile}
             onChange={e => onProfileChange(index, e.target.value)}
-            className="h-6 max-w-[92px] rounded-[6px] border border-border bg-secondary px-1.5 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-6 max-w-[108px] rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="shared">공용</option>
             <option value="a">프로필 A</option>
@@ -235,7 +235,7 @@ export function PaneCard({
             </Button>
           </StudioTooltip>
 
-          <span className="status ml-auto truncate pl-1 text-[10.5px] text-muted-foreground" title={item.status}>
+          <span className="status ml-auto truncate pl-1 text-xs text-muted-foreground" title={item.status}>
             {item.status}
           </span>
 
@@ -261,8 +261,8 @@ export function PaneCard({
           <span className="mb-0.5 grid size-10 place-items-center rounded-xl bg-brand-soft text-brand-ink">
             <Monitor className="size-5" />
           </span>
-          <span className="text-[12.5px] font-semibold text-foreground">웹페이지 미리보기</span>
-          <span className="text-[11px] text-muted-foreground">상단 주소창에 주소를 입력하세요</span>
+          <span className="text-[15px] font-semibold text-foreground">웹페이지 미리보기</span>
+          <span className="text-[13px] text-muted-foreground">상단 주소창에 주소를 입력하세요</span>
         </span>
         {item.preset?.foldGuide && (
           <div className="fold-guide-overlay" data-fold-axis={item.preset.foldGuide.axis} aria-hidden="true">
@@ -310,7 +310,7 @@ export function PaneCard({
           <StudioTooltip label="현재 배율 (클릭하여 기본 배율 초기화)" side="top">
             <button
               type="button"
-              className="frame-scale cursor-pointer rounded bg-secondary px-1.5 py-0.5 text-[10.5px] text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="frame-scale cursor-pointer rounded bg-secondary px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={`현재 배율 ${Math.round(scale * 100)}%, 클릭하여 초기화`}
               onClick={() => onResetScale(item.id)}
             >
@@ -357,7 +357,7 @@ export function PaneCard({
               onClick={() => {
                 if (screen) onActualSize(item, screen);
               }}
-              className="h-6 px-1.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+              className="h-6 px-2 font-mono text-[11.5px] text-muted-foreground hover:text-foreground"
             >
               1:1
             </Button>

@@ -108,33 +108,33 @@ export function OptionsPage({
         value={tab}
         onValueChange={setTab}
         orientation="vertical"
-        className="mx-auto grid max-w-[960px] grid-cols-[216px_minmax(0,1fr)] items-start gap-5 max-[820px]:grid-cols-1"
+        className="mx-auto grid max-w-[960px] grid-cols-[232px_minmax(0,1fr)] items-start gap-5 max-[820px]:grid-cols-1"
       >
         <aside className="sticky top-0 flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3 shadow-[var(--card-shadow)] max-[820px]:static">
           <div className="flex items-center justify-between border-b border-border px-2 pb-2.5">
-            <h2 className="text-sm font-bold">설정</h2>
-            <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+            <h2 className="text-[15px] font-bold">설정</h2>
+            <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground">
               ⌘,
             </Badge>
           </div>
           <TabsList className="flex h-auto w-full flex-col items-stretch gap-1 border-0 bg-transparent p-0 max-[820px]:flex-row max-[820px]:flex-wrap">
-            <TabsTrigger value="general" data-options-tab="general" onClick={() => setTab('general')} className="h-[34px] px-2.5 text-[12.5px]">
+            <TabsTrigger value="general" data-options-tab="general" onClick={() => setTab('general')} className="h-9 px-3 text-sm">
               <SlidersHorizontal className="size-4" aria-hidden="true" />
               <span>일반</span>
             </TabsTrigger>
-            <TabsTrigger value="appearance" data-options-tab="appearance" onClick={() => setTab('appearance')} className="h-[34px] px-2.5 text-[12.5px]">
+            <TabsTrigger value="appearance" data-options-tab="appearance" onClick={() => setTab('appearance')} className="h-9 px-3 text-sm">
               <Palette className="size-4" aria-hidden="true" />
               <span>화면 및 테마</span>
             </TabsTrigger>
-            <TabsTrigger value="defaults" data-options-tab="defaults" onClick={() => setTab('defaults')} className="h-[34px] px-2.5 text-[12.5px]">
+            <TabsTrigger value="defaults" data-options-tab="defaults" onClick={() => setTab('defaults')} className="h-9 px-3 text-sm">
               <LayoutGrid className="size-4" aria-hidden="true" />
               <span>기본 프레임</span>
             </TabsTrigger>
-            <TabsTrigger value="presets" data-options-tab="presets" onClick={() => setTab('presets')} className="h-[34px] px-2.5 text-[12.5px]">
+            <TabsTrigger value="presets" data-options-tab="presets" onClick={() => setTab('presets')} className="h-9 px-3 text-sm">
               <Smartphone className="size-4" aria-hidden="true" />
               <span>기기 프리셋</span>
             </TabsTrigger>
-            <TabsTrigger value="about" data-options-tab="about" onClick={() => setTab('about')} className="h-[34px] px-2.5 text-[12.5px]">
+            <TabsTrigger value="about" data-options-tab="about" onClick={() => setTab('about')} className="h-9 px-3 text-sm">
               <Info className="size-4" aria-hidden="true" />
               <span>정보 및 초기화</span>
             </TabsTrigger>
@@ -144,12 +144,12 @@ export function OptionsPage({
         <div className="flex min-w-0 flex-col gap-4">
           <header className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Pane Workbench 설정</h1>
-              <p className="mt-1 text-xs text-muted-foreground">모든 변경 사항은 로컬 설정 파일에 자동 저장됩니다.</p>
+              <h1 className="text-[22px] font-bold tracking-tight">Pane Workbench 설정</h1>
+              <p className="mt-1 text-[13.5px] text-muted-foreground">모든 변경 사항은 로컬 설정 파일에 자동 저장됩니다.</p>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
               {feedback && (
-                <span id="options-feedback" role="status" aria-live="polite" className="max-w-[240px] text-right text-xs font-medium text-brand-ink">
+                <span id="options-feedback" role="status" aria-live="polite" className="max-w-[240px] text-right text-[13px] font-medium text-brand-ink">
                   {feedback}
                 </span>
               )}
@@ -178,8 +178,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">시작 주소 (URL)</strong>
-                    <span className="text-xs text-muted-foreground">앱을 시작할 때 기본으로 열어둘 주소입니다. 비워두면 빈 작업 공간으로 시작합니다.</span>
+                    <strong className="text-sm font-semibold">시작 주소 (URL)</strong>
+                    <span className="text-[13px] text-muted-foreground">앱을 시작할 때 기본으로 열어둘 주소입니다. 비워두면 빈 작업 공간으로 시작합니다.</span>
                   </div>
                   <form
                     id="option-url-form"
@@ -213,8 +213,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">기본 보기 모드</strong>
-                    <span className="text-xs text-muted-foreground">앱을 처음 켤 때 사용할 기본 작업 공간을 선택합니다.</span>
+                    <strong className="text-sm font-semibold">기본 보기 모드</strong>
+                    <span className="text-[13px] text-muted-foreground">앱을 처음 켤 때 사용할 기본 작업 공간을 선택합니다.</span>
                   </div>
                   <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="기본 보기 모드">
                     {(['responsive', 'sessions'] as const).map(choice => (
@@ -232,8 +232,8 @@ export function OptionsPage({
                         }
                         className={
                           settings.defaultMode === choice
-                            ? 'h-7 rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
-                            : 'h-7 rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                            : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                         }
                       >
                         {choice === 'responsive' ? '반응형 보기' : '계정 비교'}
@@ -245,8 +245,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">반응형 동작 동기화</strong>
-                    <span className="text-xs text-muted-foreground">기준 화면의 클릭·입력·스크롤·경로 이동을 다른 기기 화면에 자동 재실행합니다.</span>
+                    <strong className="text-sm font-semibold">반응형 동작 동기화</strong>
+                    <span className="text-[13px] text-muted-foreground">기준 화면의 클릭·입력·스크롤·경로 이동을 다른 기기 화면에 자동 재실행합니다.</span>
                   </div>
                   <Switch
                     id="option-action-sync"
@@ -273,8 +273,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">테마 모드</strong>
-                    <span className="text-xs text-muted-foreground">시스템 설정을 따르거나 라이트·다크 모드를 고정합니다.</span>
+                    <strong className="text-sm font-semibold">테마 모드</strong>
+                    <span className="text-[13px] text-muted-foreground">시스템 설정을 따르거나 라이트·다크 모드를 고정합니다.</span>
                   </div>
                   <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="테마 선택">
                     {(
@@ -294,8 +294,8 @@ export function OptionsPage({
                         onClick={() => onThemeChange(choice)}
                         className={
                           settings.theme === choice
-                            ? 'h-7 rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
-                            : 'h-7 rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                            : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                         }
                       >
                         <Icon className={settings.theme === choice ? 'size-3.5 text-brand-ink' : 'size-3.5'} aria-hidden="true" />
@@ -308,8 +308,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">캔버스 도트 그리드</strong>
-                    <span className="text-xs text-muted-foreground">작업 공간 배경의 격자 점을 표시합니다.</span>
+                    <strong className="text-sm font-semibold">캔버스 도트 그리드</strong>
+                    <span className="text-[13px] text-muted-foreground">작업 공간 배경의 격자 점을 표시합니다.</span>
                   </div>
                   <Switch
                     id="option-grid"
@@ -322,8 +322,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">폴더블 접힘 가이드선</strong>
-                    <span className="text-xs text-muted-foreground">펼친 폴더블 기기 화면 위에 접히는 위치(접힘선·힌지)를 표시합니다.</span>
+                    <strong className="text-sm font-semibold">폴더블 접힘 가이드선</strong>
+                    <span className="text-[13px] text-muted-foreground">펼친 폴더블 기기 화면 위에 접히는 위치(접힘선·힌지)를 표시합니다.</span>
                   </div>
                   <Switch
                     id="option-fold-guides"
@@ -340,8 +340,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">기본 프레임 배율</strong>
-                    <span className="text-xs text-muted-foreground">새로 열거나 초기화한 기기 프레임의 기본 크기를 선택합니다(최소 폭 360px).</span>
+                    <strong className="text-sm font-semibold">기본 프레임 배율</strong>
+                    <span className="text-[13px] text-muted-foreground">새로 열거나 초기화한 기기 프레임의 기본 크기를 선택합니다(최소 폭 360px).</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="기본 프레임 배율">
@@ -362,8 +362,8 @@ export function OptionsPage({
                           onClick={() => void onCommand('settings-update', { scalePreset: presetKey })}
                           className={
                             settings.scalePreset === presetKey
-                              ? 'h-7 rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
-                              : 'h-7 rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+                              ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                              : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                           }
                         >
                           {label}
@@ -394,7 +394,7 @@ export function OptionsPage({
                       aria-label="추가할 기본 기기 선택"
                       value={addChoiceId}
                       onChange={e => setAddChoiceId(e.target.value)}
-                      className="h-8 max-w-[220px] rounded-md border border-border bg-secondary px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-9 max-w-[230px] rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {presets.map(p => (
                         <option key={p.id} value={p.id}>
@@ -475,10 +475,10 @@ export function OptionsPage({
                         className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <strong className="truncate text-xs font-semibold">
+                          <strong className="truncate text-[13.5px] font-semibold">
                             {idx + 1}. {preset.name}
                           </strong>
-                          <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">{dims}</span>
+                          <span className="font-mono text-[12.5px] text-muted-foreground tabular-nums">{dims}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           {preset.open && (
@@ -559,34 +559,34 @@ export function OptionsPage({
                 <form ref={customFormRef} id="custom-preset-form" className="flex flex-col gap-3" onSubmit={handleCustomPresetSubmit}>
                   <div className="grid grid-cols-3 gap-2.5 max-[720px]:grid-cols-1">
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">기기 이름</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">기기 이름</span>
                       <Input ref={cpNameRef} id="cp-name" type="text" maxLength={48} required placeholder="예: Galaxy S25 Ultra" />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">기기 유형</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">기기 유형</span>
                       <select
                         ref={cpMobileRef}
                         id="cp-mobile"
                         defaultValue="true"
-                        className="h-8 rounded-md border border-border bg-secondary px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="h-9 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <option value="true">모바일 / 태블릿 (터치)</option>
                         <option value="false">데스크톱 / 노트북</option>
                       </select>
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">가로 (CSS px)</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">가로 (CSS px)</span>
                       <Input ref={cpWidthRef} id="cp-width" type="number" min={200} max={3840} required defaultValue="412" />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">세로 (CSS px)</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">세로 (CSS px)</span>
                       <Input ref={cpHeightRef} id="cp-height" type="number" min={200} max={2400} required defaultValue="915" />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">배율 (DPR)</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">배율 (DPR)</span>
                       <Input ref={cpDprRef} id="cp-dpr" type="number" min={1} max={4} step="0.25" defaultValue="2" />
                     </label>
-                    <label className="flex h-8 cursor-pointer items-center gap-2 self-end text-xs">
+                    <label className="flex h-9 cursor-pointer items-center gap-2 self-end text-[13.5px]">
                       <input
                         id="cp-foldable"
                         type="checkbox"
@@ -600,11 +600,11 @@ export function OptionsPage({
 
                   <div id="cp-open-fields" hidden={!foldableOpen} className="grid grid-cols-2 gap-2.5 max-[720px]:grid-cols-1">
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">펼침 가로 (CSS px)</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">펼침 가로 (CSS px)</span>
                       <Input ref={cpOpenWRef} id="cp-open-width" type="number" min={200} max={3840} placeholder="예: 840" />
                     </label>
                     <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-muted-foreground">펼침 세로 (CSS px)</span>
+                      <span className="text-[13px] font-medium text-muted-foreground">펼침 세로 (CSS px)</span>
                       <Input ref={cpOpenHRef} id="cp-open-height" type="number" min={200} max={2400} placeholder="예: 900" />
                     </label>
                   </div>
@@ -627,7 +627,7 @@ export function OptionsPage({
               <CardContent>
                 <ul id="custom-presets-list" aria-label="사용자 정의 프리셋 목록" className="flex flex-col gap-1.5">
                   {!settings.customPresets.length ? (
-                    <li className="rounded-lg border border-dashed border-border p-3.5 text-center text-xs text-muted-foreground">
+                    <li className="rounded-lg border border-dashed border-border p-3.5 text-center text-[13.5px] text-muted-foreground">
                       추가된 사용자 정의 프리셋이 아직 없습니다.
                     </li>
                   ) : (
@@ -637,8 +637,8 @@ export function OptionsPage({
                         className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <strong className="truncate text-xs font-semibold">{preset.name}</strong>
-                          <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                          <strong className="truncate text-[13.5px] font-semibold">{preset.name}</strong>
+                          <span className="font-mono text-[12.5px] text-muted-foreground tabular-nums">
                             {`${sizeText(preset)} · ${preset.closed.dpr}x · ${preset.mobile ? '모바일' : '데스크톱'}`}
                           </span>
                         </div>
@@ -674,20 +674,20 @@ export function OptionsPage({
                 <Separator />
                 <div className="grid grid-cols-3 gap-2.5 max-[720px]:grid-cols-1">
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
-                    <span className="text-[11px] text-muted-foreground">브라우저 엔진</span>
-                    <strong id="options-engine" className="font-mono text-xs font-semibold tabular-nums">
+                    <span className="text-xs text-muted-foreground">브라우저 엔진</span>
+                    <strong id="options-engine" className="font-mono text-[13.5px] font-semibold tabular-nums">
                       Chromium {chromium}
                     </strong>
                   </div>
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
-                    <span className="text-[11px] text-muted-foreground">현재 작업 공간</span>
-                    <strong id="options-summary" className="font-mono text-xs font-semibold tabular-nums">
+                    <span className="text-xs text-muted-foreground">현재 작업 공간</span>
+                    <strong id="options-summary" className="font-mono text-[13.5px] font-semibold tabular-nums">
                       {mode === 'responsive' ? `반응형 보기 · ${itemCount} / ${maxPanes} 화면` : `계정 비교 · ${itemCount}개 프로필`}
                     </strong>
                   </div>
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
-                    <span className="text-[11px] text-muted-foreground">프로필 격리</span>
-                    <strong className="font-mono text-xs font-semibold">공용 / 프로필 A·B / 임시 게스트</strong>
+                    <span className="text-xs text-muted-foreground">프로필 격리</span>
+                    <strong className="font-mono text-[13.5px] font-semibold">공용 / 프로필 A·B / 임시 게스트</strong>
                   </div>
                 </div>
 
@@ -698,9 +698,9 @@ export function OptionsPage({
                     ['프레임 좌우 이동 (가로 1줄)', '상단 바 드래그'],
                     ['프레임 크기 초기화 (최소 360px)', '우하단 그립 더블클릭'],
                   ].map(([desc, keyLabel]) => (
-                    <div key={desc} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs">
+                    <div key={desc} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[13px]">
                       <span>{desc}</span>
-                      <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {keyLabel}
                       </Badge>
                     </div>
@@ -710,8 +710,8 @@ export function OptionsPage({
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">모든 설정 초기화</strong>
-                    <span className="text-xs text-muted-foreground">테마, 그리드, 시작 주소, 기본 프레임 및 사용자 정의 프리셋을 처음 상태로 되돌립니다.</span>
+                    <strong className="text-sm font-semibold">모든 설정 초기화</strong>
+                    <span className="text-[13px] text-muted-foreground">테마, 그리드, 시작 주소, 기본 프레임 및 사용자 정의 프리셋을 처음 상태로 되돌립니다.</span>
                   </div>
                   <Button type="button" variant="outline" id="option-reset-all" onClick={onResetAll}>
                     <RotateCcw className="size-3.5 text-muted-foreground" aria-hidden="true" />

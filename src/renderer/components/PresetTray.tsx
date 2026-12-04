@@ -160,7 +160,7 @@ export function PresetTray({
     <section
       id="preset-tray"
       aria-label="기기 프리셋"
-      className="flex items-center gap-2 px-3.5 text-xs whitespace-nowrap"
+      className="flex items-center gap-2 px-3.5 text-[13px] whitespace-nowrap"
     >
       <span id="preset-label" className="font-medium text-muted-foreground">
         기기 프리셋
@@ -183,7 +183,7 @@ export function PresetTray({
               onOpenChange(true);
             }
           }}
-          className="h-[30px] w-[clamp(220px,24vw,330px)] justify-start gap-2 px-2 text-left"
+          className="h-8 w-[clamp(220px,24vw,340px)] justify-start gap-2 px-2.5 text-left text-[13px]"
         >
           <span className="preset-mock flex shrink-0 items-center">
             {currentModel && <DeviceMock model={currentModel} box={20} />}
@@ -191,7 +191,7 @@ export function PresetTray({
           <span id="preset-current" className="min-w-0 flex-1 truncate font-semibold">
             {currentModel?.name ?? ''}
           </span>
-          <span className="preset-size font-mono text-[11px] text-muted-foreground tabular-nums">
+          <span className="preset-size font-mono text-xs text-muted-foreground tabular-nums">
             {currentModel ? sizeText(currentModel) : ''}
           </span>
           <ChevronDown
@@ -203,12 +203,12 @@ export function PresetTray({
         <div
           id="preset-menu"
           hidden={!presetOpen}
-          className="absolute top-[calc(100%+6px)] left-0 z-20 grid h-[min(540px,calc(100vh-140px))] w-[min(820px,calc(100vw-64px))] grid-cols-[minmax(0,1fr)_248px] overflow-hidden rounded-xl border border-input bg-card whitespace-normal"
+          className="absolute top-[calc(100%+6px)] left-0 z-20 grid h-[min(560px,calc(100vh-140px))] w-[min(860px,calc(100vw-64px))] grid-cols-[minmax(0,1fr)_264px] overflow-hidden rounded-xl border border-input bg-card whitespace-normal"
         >
           <div className="flex min-h-0 flex-col">
             <div className="flex flex-col gap-2 border-b border-border p-2.5">
               <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
                 <Input
                   ref={searchRef}
                   id="preset-search"
@@ -218,7 +218,7 @@ export function PresetTray({
                   onKeyDown={handleNavKeyDown}
                   placeholder="기기 이름, 갤럭시, 해상도(412) 검색..."
                   aria-label="기기 프리셋 검색"
-                  className="h-8 pl-8 pr-7 text-xs"
+                  className="h-9 pl-9 pr-8 text-[13.5px]"
                 />
                 {query && (
                   <button
@@ -228,9 +228,9 @@ export function PresetTray({
                       setQuery('');
                       searchRef.current?.focus();
                     }}
-                    className="absolute right-1.5 grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="absolute right-1.5 grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
-                    <X className="size-3" aria-hidden="true" />
+                    <X className="size-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -240,14 +240,14 @@ export function PresetTray({
                   type="button"
                   onClick={() => setSelectedGroup('all')}
                   className={[
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium transition-colors cursor-pointer',
                     selectedGroup === 'all'
                       ? 'bg-brand-soft text-brand-ink font-semibold'
                       : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground',
                   ].join(' ')}
                 >
                   <span>전체</span>
-                  <span className="font-mono text-[10px] opacity-75">{presets.length}</span>
+                  <span className="font-mono text-[11.5px] opacity-75">{presets.length}</span>
                 </button>
                 {groupCounts.map(([groupName, count]) => (
                   <button
@@ -255,14 +255,14 @@ export function PresetTray({
                     type="button"
                     onClick={() => setSelectedGroup(groupName)}
                     className={[
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-medium transition-colors cursor-pointer',
                       selectedGroup === groupName
                         ? 'bg-brand-soft text-brand-ink font-semibold'
                         : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground',
                     ].join(' ')}
                   >
                     <span>{groupName}</span>
-                    <span className="font-mono text-[10px] opacity-75">{count}</span>
+                    <span className="font-mono text-[11.5px] opacity-75">{count}</span>
                   </button>
                 ))}
               </div>
@@ -280,7 +280,7 @@ export function PresetTray({
             >
               {!groups.length ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
-                  <p className="text-xs">일치하는 기기 프리셋이 없습니다.</p>
+                  <p className="text-sm">일치하는 기기 프리셋이 없습니다.</p>
                   <Button
                     type="button"
                     variant="outline"
@@ -300,7 +300,7 @@ export function PresetTray({
                     <div key={groupName} role="group" aria-labelledby={`preset-group-${gi}`}>
                       <div
                         id={`preset-group-${gi}`}
-                        className="preset-group sticky -top-2.5 z-[1] mb-1.5 bg-card/95 px-1 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground backdrop-blur-xs"
+                        className="preset-group sticky -top-2.5 z-[1] mb-1.5 bg-card/95 px-1 py-1 text-[12.5px] font-semibold tracking-wide text-muted-foreground backdrop-blur-xs"
                       >
                         {groupName}
                       </div>
@@ -320,7 +320,7 @@ export function PresetTray({
                               }}
                               onClick={() => choose(model.id)}
                               className={[
-                                'flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 transition-colors',
+                                'flex min-h-[54px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 transition-colors',
                                 isSelected
                                   ? 'border-brand bg-brand-soft text-brand-ink'
                                   : isActive
@@ -330,13 +330,13 @@ export function PresetTray({
                             >
                               <DeviceMock model={model} box={30} />
                               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="truncate text-xs font-semibold leading-tight">{model.name}</span>
+                                <span className="truncate text-[13.5px] font-semibold leading-tight">{model.name}</span>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="truncate font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                                  <span className="truncate font-mono text-xs text-muted-foreground tabular-nums">
                                     {sizeText(model)}
                                   </span>
                                   {model.open && (
-                                    <Badge variant="outline" className="px-1 py-0 text-[9.5px]">
+                                    <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
                                       폴더블
                                     </Badge>
                                   )}
@@ -362,11 +362,11 @@ export function PresetTray({
                 {previewModel &&
                   (previewModel.open ? (
                     <>
-                      <span className="flex flex-col items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
                         <DeviceMock model={previewModel} box={96} posture="closed" />
                         <span>접힘</span>
                       </span>
-                      <span className="flex flex-col items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="flex flex-col items-center gap-1.5 text-xs text-muted-foreground">
                         <DeviceMock model={previewModel} box={96} posture="open" />
                         <span>펼침</span>
                       </span>
@@ -375,8 +375,8 @@ export function PresetTray({
                     <DeviceMock model={previewModel} box={168} />
                   ))}
               </div>
-              <strong className="text-sm font-semibold">{previewModel?.name ?? ''}</strong>
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+              <strong className="text-[15px] font-semibold">{previewModel?.name ?? ''}</strong>
+              <span className="font-mono text-[12.5px] text-muted-foreground tabular-nums">
                 {previewModel
                   ? `${kindNames[deviceKind(previewModel)]} · ${sizeText(previewModel)} · ${previewModel.closed.dpr}x`
                   : ''}
@@ -470,8 +470,8 @@ export function PresetTray({
                 onClick={onFitAll}
                 className={
                   fitMode === 'fit-all'
-                    ? 'h-[22px] rounded-[6px] bg-card px-2 text-[11px] font-semibold text-foreground shadow-xs hover:bg-card'
-                    : 'h-[22px] rounded-[6px] px-2 text-[11px] text-muted-foreground hover:text-foreground'
+                    ? 'h-[26px] rounded-[6px] bg-card px-2.5 text-[12.5px] font-semibold text-foreground shadow-xs hover:bg-card'
+                    : 'h-[26px] rounded-[6px] px-2.5 text-[12.5px] text-muted-foreground hover:text-foreground'
                 }
               >
                 <Columns3 className="size-3.5" aria-hidden="true" />
@@ -489,8 +489,8 @@ export function PresetTray({
                 onClick={onFitHeight}
                 className={
                   fitMode === 'fit-height'
-                    ? 'h-[22px] rounded-[6px] bg-card px-2 text-[11px] font-semibold text-foreground shadow-xs hover:bg-card'
-                    : 'h-[22px] rounded-[6px] px-2 text-[11px] text-muted-foreground hover:text-foreground'
+                    ? 'h-[26px] rounded-[6px] bg-card px-2.5 text-[12.5px] font-semibold text-foreground shadow-xs hover:bg-card'
+                    : 'h-[26px] rounded-[6px] px-2.5 text-[12.5px] text-muted-foreground hover:text-foreground'
                 }
               >
                 <ArrowUpDown className="size-3.5" aria-hidden="true" />
@@ -512,7 +512,7 @@ export function PresetTray({
                   size="xs"
                   data-scale-all={String(presetScale)}
                   onClick={() => onApplyAllScale(presetScale)}
-                  className="h-[22px] rounded-[6px] px-1.5 font-mono text-[10.5px] text-muted-foreground hover:text-foreground max-[980px]:hidden"
+                  className="h-[26px] rounded-[6px] px-2 font-mono text-xs text-muted-foreground hover:text-foreground max-[980px]:hidden"
                 >
                   {label}
                 </Button>
@@ -527,9 +527,9 @@ export function PresetTray({
                 id="scale-reset-all"
                 aria-label="모든 프레임 배율 초기화"
                 onClick={onResetAllScales}
-                className="size-[22px] rounded-[6px] text-muted-foreground hover:text-foreground"
+                className="size-[26px] rounded-[6px] text-muted-foreground hover:text-foreground"
               >
-                <RotateCcw className="size-3" aria-hidden="true" />
+                <RotateCcw className="size-3.5" aria-hidden="true" />
               </Button>
             </StudioTooltip>
           </div>
@@ -537,10 +537,10 @@ export function PresetTray({
       )}
 
       <div className="tray-meta ml-auto flex min-w-0 items-center gap-2 text-muted-foreground">
-        <span id="pane-count" className="shrink-0 text-[11.5px] font-medium tabular-nums">
+        <span id="pane-count" className="shrink-0 text-[12.5px] font-medium tabular-nums">
           {responsiveEnabled ? `${itemCount} / ${maxPanes} 화면` : '계정 화면 2개'}
         </span>
-        <Badge id="engine" variant="secondary" className="font-mono text-[11px] tabular-nums">
+        <Badge id="engine" variant="secondary" className="font-mono text-xs tabular-nums">
           Chromium {chromium}
         </Badge>
       </div>

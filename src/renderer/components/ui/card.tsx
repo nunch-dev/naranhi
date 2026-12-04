@@ -21,14 +21,14 @@ CardHeader.displayName = 'CardHeader';
 
 export const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
   ({ className, ...props }, ref) => (
-    <h2 ref={ref} className={cn('text-sm font-semibold leading-none tracking-tight', className)} {...props} />
+    <h2 ref={ref} className={cn('text-base font-semibold leading-snug tracking-tight', className)} {...props} />
   )
 );
 CardTitle.displayName = 'CardTitle';
 
 export const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
   ({ className, ...props }, ref) => (
-    <p ref={ref} className={cn('text-xs text-muted-foreground', className)} {...props} />
+    <p ref={ref} className={cn('text-[13.5px] text-muted-foreground', className)} {...props} />
   )
 );
 CardDescription.displayName = 'CardDescription';
