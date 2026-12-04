@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { webURL, partition, layout, responsiveMetrics, safeNavigation } from '../shared/model.ts';
+import { webURL, partition, layout, paneGrid, responsiveMetrics, safeNavigation } from '../shared/model.ts';
 
 test('hostnames, IDNs, custom ports and loopback are accepted', () => {
   assert.equal(webURL('example.com/path'), 'https://example.com/path');
@@ -31,8 +31,8 @@ test('up to eight panes stay inside the window and never overlap', () => {
       for (let i = 0; i < panes.length; i++) {
         const a = panes[i];
         assert.ok(a.width > 0 && a.height > 0);
-        assert.ok(a.x >= 16 && a.x + a.width <= width - 16);
-        assert.ok(a.y >= 183 && a.y + a.height <= height - 16);
+        assert.ok(a.x >= paneGrid.edge && a.x + a.width <= width - paneGrid.edge);
+        assert.ok(a.y >= paneGrid.top + paneGrid.toolsHeight && a.y + a.height <= height - paneGrid.edge);
         for (const b of panes.slice(i + 1)) {
           assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
         }
