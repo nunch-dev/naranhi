@@ -31,7 +31,7 @@ export function partition(profile: Profile): string {
   return profile === 'guest' ? 'pane-workbench-guest' : 'persist:pane-workbench-' + profile;
 }
 
-export const paneGrid = { top: 96, edge: 16, gap: 14, toolsHeight: 54 } as const;
+export const paneGrid = { top: 96, edge: 16, gap: 14, toolsHeight: 60 } as const;
 
 export function layout(width: number, height: number, count: number) {
   if (count < 1 || !Number.isInteger(count)) return [];

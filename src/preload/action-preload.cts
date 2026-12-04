@@ -325,9 +325,9 @@ function renderFoldGuideOverlay(guide: FoldGuideOverlayPayload | null) {
   const shadowBlur = Math.max(1, inv).toFixed(2);
   const bandBreadth = Math.round(14 * inv);
   const edgeOffset = Math.round(6 * inv);
-  const fontSize = Math.round(10 * inv);
+  const fontSize = Math.round(11.5 * inv);
   const padY = Math.round(3 * inv);
-  const padX = Math.round(6 * inv);
+  const padX = Math.round(7 * inv);
 
   guide.positions.forEach((pos, idx) => {
     const pct = `${(pos * 100).toFixed(4)}%`;

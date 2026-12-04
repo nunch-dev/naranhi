@@ -3,10 +3,10 @@
 
 :root {
   color-scheme: dark;
-  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", system-ui, sans-serif;
   --topbar-height: 52px;
   --tray-height: 44px;
-  --pane-tools-height: 54px;
+  --pane-tools-height: 60px;
   --canvas: #0b0d12;
   --chrome: #11141c;
   --surface: #161a24;
@@ -141,6 +141,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--sans);
   --font-mono: var(--mono);
 }
 
@@ -150,8 +151,15 @@
     border-color: var(--border);
   }
   [hidden] { display: none !important }
+  html {
+    font-size: 16px;
+    font-family: var(--sans);
+  }
   body {
     margin: 0;
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
     color: var(--foreground);
     background: var(--background);
     overflow: hidden;
@@ -278,12 +286,12 @@
 .pane-tools {
   display: grid;
   flex: none;
-  grid-template-rows: 22px 24px;
+  grid-template-rows: 24px 26px;
   align-content: center;
-  gap: 3px;
+  gap: 4px;
   height: var(--pane-tools-height);
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--stroke);
   border-radius: 14px 14px 0 0;
   background: var(--surface-2);
@@ -355,11 +363,11 @@
 .fold-guide-tag {
   position: absolute;
   font-family: var(--sans);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  padding: 3px 6px;
+  padding: 3px 7px;
   border-radius: 999px;
   background: rgb(15 23 42 / .78);
   color: #e0e7ff;
@@ -446,13 +454,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 32px;
-  padding: 0 8px;
+  min-height: 36px;
+  padding: 0 10px;
   border-top: 1px solid var(--stroke);
   border-radius: 0 0 14px 14px;
   background: var(--surface-2);
   color: var(--muted);
-  font: 11px var(--mono);
+  font: 12px var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .frame-grip { cursor: nwse-resize; touch-action: none }

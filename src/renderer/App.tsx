@@ -11,6 +11,7 @@ import {
 import type { FrameSize } from '../shared/frames.ts';
 import { layoutHorizontalStrip, previewHorizontalStrip, reorderHorizontalIndex, STRIP_GAP } from '../shared/grid-layout.ts';
 import type { StripItem, StripPlacement } from '../shared/grid-layout.ts';
+import { paneGrid } from '../shared/model.ts';
 import type { AppSettings, PaneItem, PaneState, ThemePreference } from './types.ts';
 import { TopBar } from './components/TopBar.tsx';
 import { PresetTray } from './components/PresetTray.tsx';
@@ -18,6 +19,7 @@ import { PaneCard } from './components/PaneCard.tsx';
 import { OptionsPage } from './components/OptionsPage.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
 
+const FRAME_FOOTER_HEIGHT = 36;
 const themeOrder: readonly ThemePreference[] = ['system', 'light', 'dark'];
 const scaleMultipliers: Record<AppSettings['scalePreset'], number> = {
   compact: 0.82,
@@ -325,7 +327,7 @@ export function App() {
   const capacity = React.useMemo(
     () => ({
       width: Math.max(0, canvasSize.width - 40),
-      height: Math.max(0, canvasSize.height - 118),
+      height: Math.max(0, canvasSize.height - (paneGrid.toolsHeight + FRAME_FOOTER_HEIGHT + 32)),
     }),
     [canvasSize]
   );
@@ -356,7 +358,7 @@ export function App() {
     const baseStripItems: StripItem[] = items.map((item, i) => ({
       id: item.id,
       width: Math.max(MIN_FRAME_WIDTH, list[i].width),
-      height: 54 + list[i].height + 32,
+      height: paneGrid.toolsHeight + list[i].height + FRAME_FOOTER_HEIGHT,
     }));
     let orderedStripItems = baseStripItems;
     if (optimisticOrderIds && optimisticOrderIds.length === baseStripItems.length) {
