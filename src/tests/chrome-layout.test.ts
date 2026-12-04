@@ -91,3 +91,12 @@ test('shadcn studio components include orientation icons, tooltips, and settings
   assert.match(presetTrayTsx, /id="preset-search"/);
   assert.match(presetTrayTsx, /grid-cols-2/);
 });
+
+test('root keeps 16px rem scale while body sets base studio font size', () => {
+  const root = block(/:root\s*\{([^}]*)\}/);
+  assert.doesNotMatch(root, /\bfont(?:-size)?\s*:/);
+  const html = block(/html\s*\{([^}]*)\}/);
+  assert.match(html, /font-size:\s*16px/);
+  const body = block(/body\s*\{([^}]*)\}/);
+  assert.match(body, /font-size:\s*14px/);
+});
