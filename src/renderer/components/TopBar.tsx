@@ -1,0 +1,204 @@
+import * as React from 'react';
+import {
+  ArrowRight,
+  Columns2,
+  Globe,
+  Monitor,
+  MonitorSmartphone,
+  Moon,
+  RefreshCw,
+  Settings,
+  Sun,
+} from 'lucide-react';
+import type { ThemePreference } from '../types.ts';
+import { Button } from './ui/button.tsx';
+import { Input } from './ui/input.tsx';
+import { Badge } from './ui/badge.tsx';
+import { StudioTooltip } from './ui/tooltip.tsx';
+
+const themeTooltips: Record<ThemePreference, string> = {
+  system: '테마: 시스템 · 클릭하여 라이트로 전환',
+  light: '테마: 라이트 · 클릭하여 다크로 전환',
+  dark: '테마: 다크 · 클릭하여 시스템으로 전환',
+};
+
+export function TopBar({
+  mode,
+  urlValue,
+  notice,
+  themePreference,
+  optionsOpen,
+  urlInputRef,
+  onModeChange,
+  onUrlChange,
+  onOpenUrl,
+  onRefresh,
+  onCycleTheme,
+  onToggleOptions,
+}: {
+  mode: 'responsive' | 'sessions';
+  urlValue: string;
+  notice: string;
+  themePreference: ThemePreference;
+  optionsOpen: boolean;
+  urlInputRef: React.RefObject<HTMLInputElement | null>;
+  onModeChange: (nextMode: 'responsive' | 'sessions') => void;
+  onUrlChange: (value: string) => void;
+  onOpenUrl: () => void;
+  onRefresh: () => void;
+  onCycleTheme: () => void;
+  onToggleOptions: () => void;
+}) {
+  const themeTip = themeTooltips[themePreference];
+
+  return (
+    <header className="studio-topbar flex items-center justify-between gap-3 px-3.5">
+      <div className="topbar-start flex shrink-0 items-center gap-3 min-w-0">
+        <div className="identity flex items-center gap-2 text-[13px] tracking-tight text-foreground whitespace-nowrap">
+          <svg className="size-[18px] shrink-0 fill-none stroke-brand-ink stroke-[1.85]" viewBox="0 0 24 24" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="3" />
+            <path d="M10 3v18M10 12h11" />
+          </svg>
+          <strong className="font-semibold">Pane Workbench</strong>
+        </div>
+
+        <nav
+          className="mode-switch flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
+          aria-label="보기 방식"
+        >
+          <StudioTooltip label="여러 기기 화면 크기로 동시 미리보기" side="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-mode="responsive"
+              aria-pressed={mode === 'responsive'}
+              onClick={() => onModeChange('responsive')}
+              className={
+                mode === 'responsive'
+                  ? 'h-[26px] rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
+                  : 'h-[26px] rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+              }
+            >
+              <MonitorSmartphone className={mode === 'responsive' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
+              <span>반응형 보기</span>
+            </Button>
+          </StudioTooltip>
+          <StudioTooltip label="서로 다른 로그인 프로필로 나란히 비교" side="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-mode="sessions"
+              aria-pressed={mode === 'sessions'}
+              onClick={() => onModeChange('sessions')}
+              className={
+                mode === 'sessions'
+                  ? 'h-[26px] rounded-[7px] bg-card px-2.5 text-foreground font-semibold shadow-xs hover:bg-card'
+                  : 'h-[26px] rounded-[7px] px-2.5 text-muted-foreground hover:text-foreground'
+              }
+            >
+              <Columns2 className={mode === 'sessions' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
+              <span>계정 비교</span>
+            </Button>
+          </StudioTooltip>
+        </nav>
+      </div>
+
+      <form
+        id="address"
+        className="mx-auto flex min-w-[220px] max-w-[680px] flex-1 items-center gap-1.5"
+        onSubmit={e => {
+          e.preventDefault();
+          onOpenUrl();
+        }}
+      >
+        <StudioTooltip label="모든 화면 새로고침" side="bottom">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            id="refresh"
+            aria-label="모든 화면 새로고침"
+            onClick={onRefresh}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+          </Button>
+        </StudioTooltip>
+
+        <label
+          htmlFor="url"
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[9px] border border-border bg-secondary px-2.5 text-muted-foreground transition-colors focus-within:border-ring focus-within:bg-card focus-within:ring-2 focus-within:ring-ring/30"
+        >
+          <Globe className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sr-only">주소</span>
+          <Input
+            ref={urlInputRef}
+            id="url"
+            type="text"
+            maxLength={4096}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="웹 주소 입력 · localhost:3000"
+            value={urlValue}
+            onChange={e => onUrlChange(e.target.value)}
+            className="h-full border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0"
+          />
+        </label>
+
+        {notice && (
+          <Badge id="notice" role="alert" variant="destructive" className="max-w-[34%] truncate rounded-md px-2 py-1">
+            {notice}
+          </Badge>
+        )}
+
+        <StudioTooltip label="입력한 주소를 모든 화면에서 열기" side="bottom">
+          <Button
+            type="submit"
+            variant="default"
+            size="icon"
+            id="address-submit"
+            aria-label="모든 화면에서 열기"
+          >
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </StudioTooltip>
+      </form>
+
+      <div className="topbar-end flex shrink-0 items-center gap-1.5">
+        <StudioTooltip label={themeTip} side="bottom">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            id="theme-toggle"
+            aria-label={themeTip}
+            onClick={onCycleTheme}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            {themePreference === 'system' && <Monitor className="size-4" aria-hidden="true" />}
+            {themePreference === 'light' && <Sun className="size-4" aria-hidden="true" />}
+            {themePreference === 'dark' && <Moon className="size-4" aria-hidden="true" />}
+          </Button>
+        </StudioTooltip>
+
+        <StudioTooltip label={optionsOpen ? '설정 닫기 (Esc)' : '설정 열기 (⌘,)'} side="bottom">
+          <Button
+            type="button"
+            variant={optionsOpen ? 'accentSoft' : 'outline'}
+            size="icon"
+            id="options-toggle"
+            aria-label={optionsOpen ? '설정 닫기 (Esc)' : '설정 열기 (⌘,)'}
+            aria-pressed={optionsOpen}
+            aria-controls="options-page"
+            onClick={onToggleOptions}
+            className={optionsOpen ? 'border border-brand' : 'text-muted-foreground hover:text-foreground'}
+          >
+            <Settings className="size-4" aria-hidden="true" />
+          </Button>
+        </StudioTooltip>
+      </div>
+    </header>
+  );
+}

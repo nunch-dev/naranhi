@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, copyFile, cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, copyFile, cp, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -14,6 +15,7 @@ test('a fresh build resolves the app entry, shared modules and UI assets under d
   try {
     await cp(new URL('src/', project), join(temp, 'src'), { recursive: true });
     await copyFile(new URL('package.json', project), join(temp, 'package.json'));
+    await symlink(fileURLToPath(new URL('node_modules', project)), join(temp, 'node_modules'));
     await run(process.execPath, [join(temp, 'src/build.mjs')], { cwd: tmpdir() });
 
     const manifest = JSON.parse(await readFile(join(temp, 'package.json'), 'utf8'));

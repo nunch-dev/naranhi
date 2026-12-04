@@ -1,16 +1,24 @@
+import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
+import { createRequire, stripTypeScriptTypes } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import * as esbuild from 'esbuild';
 
+const exec = promisify(execFile);
+const require = createRequire(import.meta.url);
 const source = new URL('./', import.meta.url);
 const output = new URL('../dist/', import.meta.url);
+const root = fileURLToPath(new URL('../', source));
 const read = path => readFile(new URL(path, source), 'utf8');
 const write = (path, content) => writeFile(new URL(path, output), content);
 
 await Promise.all(['main', 'shared', 'renderer', 'preload'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
-for (const file of ['main/main', 'main/demo', 'main/frame-order', 'shared/model', 'shared/devices', 'shared/frames',
-  'shared/actions']) {
+for (const file of ['main/main', 'main/demo', 'main/frame-order', 'main/settings', 'shared/model', 'shared/devices', 'shared/frames',
+  'shared/actions', 'shared/settings', 'shared/grid-layout']) {
   const compiled = stripTypeScriptTypes(await read(file + '.ts'))
     .replace(/from '(\.\.?\/[\w/-]+)\.ts'/g, "from '$1.js'");
   await write(file + '.js', compiled);
@@ -22,11 +30,22 @@ const actionPreload = stripTypeScriptTypes(await read('preload/action-preload.ct
   .replace(/^import .* from '\.\.\/shared\/actions\.ts';$/gm, '');
 await write('preload/action-preload.cjs', '(() => {\n' + actions + '\n' + actionPreload + '\n})();\n');
 
-// Bundle the small renderer as a classic script for file:// without module CORS.
-const frameBody = stripTypeScriptTypes(await read('shared/frames.ts')).replace(/^export /gm, '');
-const shellBody = stripTypeScriptTypes(await read('renderer/shell.ts'))
-  .replace(/^import .* from '\.\.\/shared\/frames\.ts';$/gm, '');
-await write('renderer/shell.js', '(() => {\n' + frameBody + '\n' + shellBody + '\n})();\n');
-await Promise.all(['renderer/shell.html', 'renderer/shell.css'].map(path =>
-  copyFile(new URL(path, source), new URL(path, output))
-));
+const tailwindBin = join(dirname(require.resolve('@tailwindcss/cli/package.json')), 'dist/index.mjs');
+await Promise.all([
+  esbuild.build({
+    entryPoints: [fileURLToPath(new URL('./renderer/main.tsx', source))],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: ['chrome130'],
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    outfile: fileURLToPath(new URL('./renderer/shell.js', output)),
+  }),
+  exec(process.execPath, [
+    tailwindBin,
+    '-i', fileURLToPath(new URL('./renderer/shell.css', source)),
+    '-o', fileURLToPath(new URL('./renderer/shell.css', output)),
+  ], { cwd: root }),
+  copyFile(new URL('./renderer/shell.html', source), new URL('./renderer/shell.html', output)),
+]);
