@@ -1,5 +1,5 @@
-import { app, BaseWindow, dialog, ipcMain, session, WebContentsView } from 'electron';
-import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
+import { app, BaseWindow, dialog, ipcMain, Menu, nativeTheme, session, View, WebContentsView } from 'electron';
+import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -11,8 +11,11 @@ import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
 import { startDemo } from './demo.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
-import { deviceChoices, devicePresets, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
+import { loadSettings, saveSettings } from './settings.ts';
+import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
+import { defaultSettings, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
+import type { AppSettings } from '../shared/settings.ts';
 import { actionRecipients, actionPage, sameActionPage, parsePaneAction, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
 
 const verify = process.argv.includes('--verify-desktop');
@@ -21,8 +24,10 @@ const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { id: string; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; rendererNavigation?: boolean };
+type Pane = { id: string; clip: View; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; appliedFoldGuide?: string; rendererNavigation?: boolean };
 let win: BaseWindow, ui: WebContentsView;
+let overlayOpen = false;
+let settings: AppSettings = defaultSettings();
 let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
 let mode: Mode = 'responsive';
 let active: Pane[] = [];
@@ -56,9 +61,17 @@ function getSession(profile: Profile) {
   return ses;
 }
 function make({ id, profile, device }: Selection): Pane {
+  const clip = new View();
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
-  const p: Pane = { id, view, profile, device, error: '', ready: false };
+  clip.addChildView(view);
+  const p: Pane = { id, clip, view, profile, device, error: '', ready: false };
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  view.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === ',' && (process.platform === 'darwin' ? input.meta : input.control) && !input.alt && !input.shift) {
+      event.preventDefault();
+      openOptionsInUI();
+    }
+  });
   view.webContents.on('will-navigate', (event) => {
     // A follower takes documents only from the leader, so a replayed link or
     // form submission never runs twice.
@@ -70,6 +83,7 @@ function make({ id, profile, device }: Selection): Pane {
     if (details.isMainFrame && !details.isSameDocument) {
       p.ready = false;
       p.appliedMetrics = undefined;
+      p.appliedFoldGuide = undefined;
     }
   });
   view.webContents.on('did-navigate-in-page', (_event, _address, isMainFrame) => {
@@ -90,13 +104,18 @@ function make({ id, profile, device }: Selection): Pane {
     p.ready = true;
     if (active.includes(p)) {
       configureActionSync(p);
+      syncFoldGuide(p, paneFoldScale(p), true);
       bounds();
       state();
     }
   });
+  view.webContents.on('did-finish-load', () => {
+    if (active.includes(p)) syncFoldGuide(p, paneFoldScale(p), true);
+  });
   view.webContents.on('render-process-gone', () => {
     p.ready = false;
     p.appliedMetrics = undefined;
+    p.appliedFoldGuide = undefined;
     p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
     state();
   });
@@ -116,36 +135,47 @@ function state() {
   if (!ui || ui.webContents.isDestroyed()) return;
   const reference = actionSync && active.find(p => p.id === actionSync?.leader);
   ui.webContents.send('pane:state', {
-    mode, url,
+    mode, url, settings,
     actionEnabled: Boolean(actionSync),
     actionAddress: actionSync && reference && followableActionURL(reference.view.webContents.getURL(), actionSync.origin),
     chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
-    presets: devicePresets.map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open })),
+    presets: allDevicePresets(settings.customPresets).map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open, fold: p.fold })),
     items: active.map(p => {
-      const preset = findDevice(p.device?.id);
+      const preset = findDevice(p.device?.id, settings.customPresets);
       const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
+      const foldGuide = settings.showFoldGuides && preset && p.device ? deviceFoldGuide(preset, p.device.posture, p.device.orientation) : undefined;
       const navigation = actionSync && reference && frameNavigation(actionSync, p, reference);
       return {
         id: p.id, profile: p.profile, navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
         status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
-        preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen }
+        preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen, foldGuide }
       };
     })
   });
 }
+function syncWindowBackground() {
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f3f5f9');
+}
 function bounds() {
   const { width, height } = win.getContentBounds();
   ui.setBounds({ x: 0, y: 0, width, height });
+  if (overlayOpen) {
+    active.forEach(p => { p.clip.setVisible(false); p.view.setVisible(false); });
+    return;
+  }
   if (mode === 'sessions') {
     layout(width, height, active.length).forEach((rect, i) => {
-      active[i].view.setBounds(rect);
+      active[i].clip.setBounds(rect);
+      active[i].view.setBounds({ x: 0, y: 0, width: rect.width, height: rect.height });
+      active[i].clip.setVisible(Boolean(url));
       active[i].view.setVisible(Boolean(url));
     });
     return;
   }
   const scene = frameScene;
   if (!scene || scene.dragging) {
-    active.forEach(p => p.view.setVisible(false));
+    active.forEach(p => { p.clip.setVisible(false); p.view.setVisible(false); });
     return;
   }
   const origin = scene.viewport;
@@ -154,19 +184,47 @@ function bounds() {
   const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, height - y)) };
   for (const p of active) {
     const rect = scene.frames.get(p.id);
-    if (!rect) { p.view.setVisible(false); continue; }
+    if (!rect) { p.clip.setVisible(false); p.view.setVisible(false); continue; }
     const visible = visibleFrameBounds(rect, area);
-    p.view.setVisible(!!visible && Boolean(url));
-    if (visible) p.view.setBounds({ ...visible, x: x + visible.x, y: y + visible.y });
-    const preset = findDevice(p.device?.id);
+    const show = Boolean(visible) && Boolean(url);
+    p.clip.setVisible(show);
+    p.view.setVisible(show);
+    if (visible) {
+      p.clip.setBounds({ x: x + visible.x, y: y + visible.y, width: visible.width, height: visible.height });
+      p.view.setBounds({ x: visible.offsetX, y: visible.offsetY, width: rect.width, height: rect.height });
+    }
+    const preset = findDevice(p.device?.id, settings.customPresets);
     const contents = p.view.webContents;
     // Do not call the native emulation method before a render widget exists.
     if (!preset || !p.device || contents.isDestroyed() || contents.isCrashed()) continue;
     const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile);
+    syncFoldGuide(p, metrics?.params.scale ?? 1);
     if (!metrics || p.appliedMetrics === metrics.key) continue;
     p.appliedMetrics = metrics.key;
     void emulate(p, metrics.key, metrics.params);
   }
+}
+function paneFoldScale(p: Pane): number {
+  const rect = frameScene?.frames.get(p.id);
+  const preset = findDevice(p.device?.id, settings.customPresets);
+  if (!rect || !preset || !p.device) return 1;
+  return responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile)?.params.scale ?? 1;
+}
+function syncFoldGuide(p: Pane, scale = 1, force = false) {
+  const contents = p.view.webContents;
+  if (contents.isDestroyed() || contents.isCrashed() || !p.ready) return;
+  const preset = findDevice(p.device?.id, settings.customPresets);
+  const guide = mode === 'responsive' && settings.showFoldGuides && preset && p.device
+    ? deviceFoldGuide(preset, p.device.posture, p.device.orientation)
+    : undefined;
+  const safeScale = Number.isFinite(scale) && scale > 0 ? Math.min(1, Math.max(0.2, scale)) : 1;
+  const payload = guide
+    ? { axis: guide.axis, positions: [...guide.positions], hingeWidth: guide.hingeWidth ?? 0, scale: Number(safeScale.toFixed(3)) }
+    : null;
+  const key = JSON.stringify(payload);
+  if (!force && p.appliedFoldGuide === key) return;
+  p.appliedFoldGuide = key;
+  contents.send('fold-guide:set', payload);
 }
 // Electron's enableDeviceEmulation lays a mobile page out at a desktop width
 // (360 came out as 1440); the DevTools protocol override yields the preset.
@@ -183,11 +241,15 @@ async function emulate(p: Pane, key: string, params: NonNullable<ReturnType<type
   }
 }
 function mount(p: Pane) {
-  if (mode === 'responsive') p.view.setVisible(false);
-  win.contentView.addChildView(p.view);
+  if (mode === 'responsive') {
+    p.clip.setVisible(false);
+    p.view.setVisible(false);
+  }
+  win.contentView.addChildView(p.clip);
 }
 function closePane(p: Pane) {
-  win.contentView.removeChildView(p.view);
+  win.contentView.removeChildView(p.clip);
+  p.clip.removeChildView(p.view);
   p.view.webContents.close();
 }
 function rebuild() {
@@ -303,17 +365,157 @@ function repeatedFollowerMutation(details: Electron.OnBeforeRequestListenerDetai
     repeatsLeaderMutation({ leaderSentAt: scope.leaderMutations.get(key), replayedAt: scope.replayedAt.get(pane.id), now });
 }
 function syncResponsive() {
-  const origin = mode === 'responsive' ? actionPage(url)?.origin : undefined;
+  const origin = mode === 'responsive' && settings.actionSyncEnabled ? actionPage(url)?.origin : undefined;
   if (actionSync?.origin !== origin) {
     clearTimeout(actionSync?.follow?.timer);
     actionSync = origin ? { id: randomUUID(), origin, leader: active[0]?.id ?? '', leaderMutations: new Map(), replayedAt: new Map() } : undefined;
   }
   active.forEach(configureActionSync);
 }
+function persistSettings() {
+  void saveSettings(app.getPath('userData'), settings).catch(err => console.error('Failed to save settings', err));
+}
+function openOptionsInUI() {
+  if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('pane:open-options');
+}
+function setupMenu() {
+  const settingsItem: MenuItemConstructorOptions = {
+    label: '설정…',
+    accelerator: 'CommandOrControl+,',
+    click: () => openOptionsInUI(),
+  };
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin'
+      ? [{
+          label: app.name,
+          submenu: [
+            { role: 'about' as const },
+            { type: 'separator' as const },
+            settingsItem,
+            { type: 'separator' as const },
+            { role: 'services' as const },
+            { type: 'separator' as const },
+            { role: 'hide' as const },
+            { role: 'hideOthers' as const },
+            { role: 'unhide' as const },
+            { type: 'separator' as const },
+            { role: 'quit' as const },
+          ],
+        }]
+      : [{
+          label: '파일',
+          submenu: [settingsItem, { type: 'separator' as const }, { role: 'quit' as const }],
+        }]),
+    { role: 'editMenu' as const },
+    { role: 'viewMenu' as const },
+    { role: 'windowMenu' as const },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: unknown) {
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
+  }
+  if (action === 'theme') {
+    if (payload !== 'system' && payload !== 'light' && payload !== 'dark') return;
+    settings = { ...settings, theme: payload };
+    nativeTheme.themeSource = payload;
+    syncWindowBackground();
+    persistSettings();
+    state();
+    return;
+  }
+  if (action === 'settings-update') {
+    if (!payload || typeof payload !== 'object') return;
+    const patch = payload as Record<string, unknown>;
+    const next: AppSettings = { ...settings };
+    if (patch.theme === 'system' || patch.theme === 'light' || patch.theme === 'dark') {
+      next.theme = patch.theme;
+      nativeTheme.themeSource = patch.theme;
+      syncWindowBackground();
+    }
+    if (typeof patch.showGrid === 'boolean') next.showGrid = patch.showGrid;
+    if (typeof patch.showFoldGuides === 'boolean') next.showFoldGuides = patch.showFoldGuides;
+    if (patch.scalePreset === 'compact' || patch.scalePreset === 'standard' || patch.scalePreset === 'large') {
+      next.scalePreset = patch.scalePreset;
+    }
+    if (patch.gridCompaction === 'vertical' || patch.gridCompaction === 'free') {
+      next.gridCompaction = patch.gridCompaction;
+    }
+    if (typeof patch.actionSyncEnabled === 'boolean') next.actionSyncEnabled = patch.actionSyncEnabled;
+    if (patch.defaultMode === 'responsive' || patch.defaultMode === 'sessions') next.defaultMode = patch.defaultMode;
+    if (typeof patch.defaultUrl === 'string') {
+      const trimmed = patch.defaultUrl.trim();
+      next.defaultUrl = trimmed ? webURL(trimmed) : '';
+    }
+    settings = next;
+    syncResponsive();
+    bounds();
+    active.forEach(p => syncFoldGuide(p, paneFoldScale(p), true));
+    persistSettings();
+    state();
+    return;
+  }
+  if (action === 'preset-add') {
+    const created = parseCustomPreset(payload, settings.customPresets);
+    settings = { ...settings, customPresets: [...settings.customPresets, created] };
+    persistSettings();
+    state();
+    return created.id;
+  }
+  if (action === 'preset-delete') {
+    if (typeof payload !== 'string') return;
+    const customPresets = settings.customPresets.filter(p => p.id !== payload);
+    if (customPresets.length === settings.customPresets.length) return;
+    const remainingDevices = settings.defaultDevices.filter(d => d.id !== payload);
+    settings = {
+      ...settings,
+      customPresets,
+      defaultDevices: remainingDevices.length ? remainingDevices : initialDevices.map(d => ({ ...d })),
+    };
+    persistSettings();
+    state();
+    return;
+  }
+  if (action === 'defaults-update') {
+    if (!Array.isArray(payload) || !payload.length) throw new Error('기본 프레임은 최소 1개 이상 있어야 해요.');
+    settings = { ...settings, defaultDevices: sanitizeDeviceChoices(payload, settings.customPresets) };
+    persistSettings();
+    state();
+    return;
+  }
+  if (action === 'defaults-save-current') {
+    const current = selected.responsive.map(s => s.device).filter((d): d is DeviceChoice => Boolean(d));
+    if (current.length) {
+      settings = { ...settings, defaultDevices: sanitizeDeviceChoices(current, settings.customPresets) };
+      persistSettings();
+      state();
+    }
+    return;
+  }
+  if (action === 'defaults-apply') {
+    actionSync = undefined;
+    mode = 'responsive';
+    selected.responsive = settings.defaultDevices.map(device => ({ id: randomUUID(), profile: 'shared', device: { ...device } }));
+    rebuild();
+    return;
+  }
+  if (action === 'settings-reset') {
+    settings = defaultSettings();
+    nativeTheme.themeSource = settings.theme;
+    syncWindowBackground();
+    syncResponsive();
+    bounds();
+    active.forEach(p => syncFoldGuide(p, 1, true));
+    persistSettings();
+    state();
+    return;
+  }
+  if (action === 'overlay') {
+    overlayOpen = payload === true;
+    bounds();
+    return;
   }
   if (action === 'frame-scene') {
     if (mode !== 'responsive' || !payload || typeof payload !== 'object') return;
@@ -344,7 +546,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (payload !== 'sessions' && payload !== 'responsive') return;
     if (mode !== payload) { actionSync = undefined; mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
-    const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length);
+    const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length, settings.customPresets);
     if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
     for (const device of choices) {
       const choice: Selection = { id: randomUUID(), profile: 'shared', device };
@@ -369,17 +571,19 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       if (actionSync?.leader === p.id) actionSync.leader = active[0].id;
       bounds();
     }
-    if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id)?.open) {
+    if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id, settings.customPresets)?.open) {
       p.device = { ...p.device, posture: p.device.posture === 'closed' ? 'open' : 'closed' };
       selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
       bounds();
+      syncFoldGuide(p, paneFoldScale(p), true);
     }
     if (action === 'rotate' && mode === 'responsive' && p.device) {
-      const preset = findDevice(p.device.id);
+      const preset = findDevice(p.device.id, settings.customPresets);
       if (preset?.mobile) {
         const screen = deviceScreen(preset, p.device.posture, p.device.orientation);
         p.device = { ...p.device, orientation: screen.width > screen.height ? 'portrait' : 'landscape' };
         selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
+        syncFoldGuide(p, paneFoldScale(p), true);
       }
     }
     if (action === 'back') {
@@ -415,10 +619,13 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   state();
 }
 function createWindow() {
+  nativeTheme.themeSource = settings.theme;
   win = new BaseWindow({
-    width: 1360, height: 850, minWidth: 850, minHeight: 550, title: 'Pane Workbench', backgroundColor: '#f8fafd',
+    width: 1360, height: 850, minWidth: 850, minHeight: 550, title: 'Pane Workbench',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f3f5f9',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {})
   });
+  nativeTheme.on('updated', syncWindowBackground);
   ui = new WebContentsView({ webPreferences: { ...hardened, preload } });
   ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   ui.webContents.on('will-navigate', e => e.preventDefault());
@@ -427,12 +634,14 @@ function createWindow() {
   void ui.webContents.loadURL(shellURL.href);
   win.on('resize', bounds);
   win.on('closed', () => {
+    nativeTheme.off('updated', syncWindowBackground);
     active.forEach(p => p.view.webContents.close());
     active = [];
     ui.webContents.close();
     app.quit();
   });
   rebuild();
+  if (!verify) win.maximize();
 }
 
 async function verifyDesktop() {
@@ -492,19 +701,47 @@ async function verifyDesktop() {
   const select = (preset: string) => ui.webContents.executeJavaScript(
     '(() => {document.querySelector("#preset").click(); document.getElementById("preset-option-" + ' + JSON.stringify(preset) + ').click();})()'
   );
-  await waitUntil(() => !!frameScene?.frames.get(active[0].id), 'Responsive frame geometry must reach the main process');
-  const beforeResize = frameScene!.frames.get(active[0].id)!;
-  const otherBefore = frameScene!.frames.get(active[1].id)!;
+  await waitUntil(() => !!frameScene?.frames.get(active[1].id), 'Responsive frame geometry must reach the main process');
+  const beforeResize = frameScene!.frames.get(active[1].id)!;
+  const otherBefore = frameScene!.frames.get(active[0].id)!;
   await ui.webContents.executeJavaScript(
-    'document.querySelector("#panes article:first-child .frame-grip").dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft", bubbles:true}))'
+    'document.querySelector("#panes article:nth-child(2) .frame-grip").dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft", bubbles:true}))'
   );
-  await waitUntil(() => (frameScene?.frames.get(active[0].id)?.width ?? Infinity) < beforeResize.width,
+  await waitUntil(() => (frameScene?.frames.get(active[1].id)?.width ?? Infinity) < beforeResize.width,
     'A resize control must change the selected frame size');
-  const resized = frameScene!.frames.get(active[0].id)!;
-  const otherAfter = frameScene!.frames.get(active[1].id)!;
-  assert.ok(Math.abs(resized.height - resized.width * 800 / 360) < 3, 'Portrait frame must retain the preset ratio');
+  const resized = frameScene!.frames.get(active[1].id)!;
+  const otherAfter = frameScene!.frames.get(active[0].id)!;
+  assert.ok(Math.abs(resized.height - resized.width * 1024 / 768) < 3, 'Tablet frame must retain the preset ratio');
+  assert.ok(resized.width >= 360, 'Resized frame must respect the 360px minimum width');
   assert.deepEqual([otherAfter.width, otherAfter.height], [otherBefore.width, otherBefore.height]);
-  assert.equal(await active[0].view.webContents.executeJavaScript('innerWidth'), 360, 'Scaling must not change the page breakpoint');
+  assert.equal(await active[1].view.webContents.executeJavaScript('innerWidth'), 768, 'Scaling must not change the page breakpoint');
+  await click('#panes article:nth-child(2) [data-scale-action="fit"]');
+  await waitUntil(() => (frameScene?.frames.get(active[1].id)?.height ?? 0) > resized.height,
+    'Per-frame fit button must expand the frame to fit viewport height');
+  win.setSize(1360, 750); bounds();
+  await click('#scale-fit-all');
+  await waitUntil(() => (frameScene?.viewport.width ?? 0) >= 1300, 'Window resize must expand viewport');
+  assert.equal(
+    await ui.webContents.executeJavaScript('document.querySelector("#scale-fit-all")?.getAttribute("aria-pressed")'),
+    'true',
+    'Fit-all button must become active'
+  );
+  let fitAllOverflow = true;
+  for (let i = 0; i < 60; i++) {
+    fitAllOverflow = await ui.webContents.executeJavaScript(
+      '(() => { const c = document.querySelector("#canvas"); return c.scrollWidth > c.clientWidth + 1; })()'
+    );
+    if (!fitAllOverflow) break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(fitAllOverflow, false, 'Fit-all mode must fit three frames inside canvas without horizontal overflow');
+  await click('#scale-reset-all');
+  assert.equal(
+    await ui.webContents.executeJavaScript('document.querySelector("#scale-fit-all")?.getAttribute("aria-pressed")'),
+    'false',
+    'Reset-all must restore manual sizing mode'
+  );
+  win.setSize(990, 750); bounds();
   await select('z-fold8');
   await click('#add-pair');
   await waitUntil(() => active.length === 5, 'Fold pair must add two independent panes');
@@ -515,19 +752,43 @@ async function verifyDesktop() {
   }
   await waitUntil(() => active.every(p => p.appliedMetrics), 'All eight documents must initialize');
   const selectedWidths = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('innerWidth')));
-  assert.deepEqual(selectedWidths, active.map(p => deviceScreen(findDevice(p.device!.id)!, p.device!.posture).width));
+  assert.deepEqual(selectedWidths, active.map(p => deviceScreen(findDevice(p.device!.id, settings.customPresets)!, p.device!.posture).width));
   const foldPane = active[3];
   const key = foldPane.appliedMetrics;
   await click('#panes article:nth-child(4) [data-action="posture"]');
   await waitUntil(() => foldPane.appliedMetrics !== key, 'Fold toggle must resize without creating a new page');
   assert.equal(active[3], foldPane);
-  assert.equal(await foldPane.view.webContents.executeJavaScript('innerWidth'), deviceScreen(findDevice('z-fold8')!, 'open').width);
+  assert.equal(await foldPane.view.webContents.executeJavaScript('innerWidth'), deviceScreen(findDevice('z-fold8', settings.customPresets)!, 'open').width);
+  let foldGuideInfo: { axis?: string; count?: string } | null = null;
+  for (let i = 0; i < 60; i++) {
+    foldGuideInfo = await foldPane.view.webContents.executeJavaScript(
+      '(() => { const el = document.querySelector("[data-pane-workbench-fold-guide]"); return el ? { axis: el.dataset.foldAxis, count: el.dataset.foldCount } : null; })()'
+    ).catch(() => null);
+    if (foldGuideInfo?.axis === 'vertical' && foldGuideInfo?.count === '1') break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.deepEqual(foldGuideInfo, { axis: 'vertical', count: '1' }, 'Unfolded device must show live vertical fold guide line');
+  assert.equal(
+    await ui.webContents.executeJavaScript('Boolean(document.querySelector("#panes article:nth-child(4) .frame-preview .fold-guide-overlay[data-fold-axis=\\"vertical\\"]"))'),
+    true,
+    'Unfolded card preview must render fold guide overlay'
+  );
+  assert.equal(
+    await active[0].view.webContents.executeJavaScript('document.querySelector("[data-pane-workbench-fold-guide]")'),
+    null,
+    'Non-foldable pane must not display fold guide overlay'
+  );
   assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), true);
   await click('#panes article:nth-child(8) [data-action="device-remove"]');
   await waitUntil(() => active.length === 7, 'Removing a pane must release its view');
   assert.equal(await ui.webContents.executeJavaScript(
     '(() => {const c=document.querySelector("#canvas"); return c.scrollWidth > c.clientWidth && getComputedStyle(c).overflowY === "hidden";})()'
-  ), true, 'Eight panes must scroll horizontally only');
+  ), true, 'Seven panes must scroll horizontally only');
+  await ui.webContents.executeJavaScript('document.querySelector("#canvas").scrollLeft = 120');
+  await waitUntil(() => active[0].view.getVisible() && active[0].view.getBounds().x < 0 && active[0].clip.getBounds().x >= 0,
+    'Partially scrolled frame must stay visible inside its clipping container');
+  await ui.webContents.executeJavaScript('document.querySelector("#canvas").scrollLeft = 0');
+  await waitUntil(() => active[0].view.getBounds().x === 0, 'Restoring scroll must unclip the leading frame');
   const portrait = active[0], neighbor = active[1];
   await click('#panes article:first-child [data-action="rotate"]');
   await waitUntil(() => portrait.device?.orientation === 'landscape', 'Mobile rotation must update orientation');
@@ -536,18 +797,55 @@ async function verifyDesktop() {
   await click('#panes article:first-child .move-right');
   await waitUntil(() => active[1] === portrait, 'Arrow control must reorder the original frame');
   assert.equal(active[0], neighbor);
-  const indicator = await ui.webContents.executeJavaScript(`(() => {
-    const cards = document.querySelectorAll('#panes article');
-    const transfer = new DataTransfer();
-    cards[1].querySelector('.frame-reorder').dispatchEvent(new DragEvent('dragstart', {bubbles:true,dataTransfer:transfer}));
-    const target = cards[2], r = target.getBoundingClientRect();
-    target.dispatchEvent(new DragEvent('dragover', {bubbles:true,clientX:r.right-1,dataTransfer:transfer}));
-    const shown = target.dataset.dropLabel;
-    target.dispatchEvent(new DragEvent('drop', {bubbles:true,clientX:r.right-1,dataTransfer:transfer}));
-    return shown;
+  for (let i = 0; i < 60 && await ui.webContents.executeJavaScript('document.querySelectorAll("#panes .pane-card")[1]?.dataset.pane') !== portrait.id; i++) {
+    await new Promise(resolve => setTimeout(resolve, 15));
+  }
+  const dragResult = await ui.webContents.executeJavaScript(`(async () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 20));
+    const cards = document.querySelectorAll('#panes .pane-card');
+    const source = cards[1];
+    const handle = source.querySelector('.frame-reorder');
+    const beforeLeft = source.getBoundingClientRect().left;
+    const r = handle.getBoundingClientRect();
+    const target = cards[2].getBoundingClientRect();
+    handle.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, button:0, pointerId:1, clientX:r.left+4, clientY:r.top+4}));
+    const downImmediateLeft = source.getBoundingClientRect().left;
+    await flush();
+    const downSettledLeft = source.getBoundingClientRect().left;
+    window.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerId:1, clientX:target.right - 20, clientY:r.top+4}));
+    const moveImmediateLeft = source.getBoundingClientRect().left;
+    const ph = document.querySelector('.grid-placeholder');
+    const shown = ph ? !ph.hidden : false;
+    await flush();
+    const moveSettledLeft = source.getBoundingClientRect().left;
+    window.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerId:1, clientX:target.right - 20, clientY:r.top+4}));
+    const dropImmediateLeft = source.getBoundingClientRect().left;
+    await flush();
+    const dropSettledLeft = source.getBoundingClientRect().left;
+    return { beforeLeft, downImmediateLeft, downSettledLeft, moveImmediateLeft, moveSettledLeft, shown, dropImmediateLeft, dropSettledLeft };
   })()`);
-  assert.equal(indicator, '3번째 자리');
-  await waitUntil(() => active[2] === portrait, 'Dropping must use the shown insertion index');
+  assert.equal(dragResult.shown, true, 'Horizontal strip drag must show a live placeholder');
+  assert.ok(dragResult.beforeLeft > 300, 'Second frame must start past the first frame');
+  assert.ok(Math.abs(dragResult.downImmediateLeft - dragResult.beforeLeft) <= 1 && Math.abs(dragResult.downSettledLeft - dragResult.beforeLeft) <= 1,
+    'Drag start must keep card at its origin without jumping to x=0');
+  assert.ok(dragResult.moveImmediateLeft > dragResult.beforeLeft + 50 && Math.abs(dragResult.moveSettledLeft - dragResult.moveImmediateLeft) <= 2,
+    'Dragged card must stay at dragged offset across React renders');
+  assert.ok(dragResult.dropImmediateLeft > dragResult.beforeLeft + 50 && Math.abs(dragResult.dropSettledLeft - dragResult.dropImmediateLeft) <= 2,
+    'Dropping a frame must settle without flashing back to old order');
+  await waitUntil(() => active[2] === portrait, 'Horizontal strip drop must commit the reordered frame');
+  // Verify Command+, / options overlay hides native views, saves custom preset, and Esc restores.
+  openOptionsInUI();
+  await waitUntil(() => overlayOpen === true && active.every(p => !p.view.getVisible()), 'Options page must hide native views');
+  await ui.webContents.executeJavaScript(`(() => {
+    document.querySelector('[data-options-tab="presets"]').click();
+    document.getElementById('cp-name').value = 'QA Custom Phone';
+    document.getElementById('cp-width').value = '402';
+    document.getElementById('cp-height').value = '874';
+    document.getElementById('custom-preset-form').requestSubmit();
+  })()`);
+  await waitUntil(() => settings.customPresets.some(p => p.name === 'QA Custom Phone'), 'Custom preset must be saved to settings');
+  await ui.webContents.executeJavaScript('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}))');
+  await waitUntil(() => overlayOpen === false && active.some(p => p.view.getVisible()), 'Closing options must restore native views');
   // Responsive frames follow one leader with no setup. A follower never runs
   // a document navigation of its own; it reopens what the leader settled on.
   const scope = actionSync;
@@ -591,7 +889,12 @@ async function verifyDesktop() {
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { demo?.close(); });
 void app.whenReady().then(async () => {
+  settings = await loadSettings(app.getPath('userData'));
+  mode = settings.defaultMode;
+  selected.responsive = settings.defaultDevices.map(device => ({ id: randomUUID(), profile: 'shared', device: { ...device } }));
+  url = settings.defaultUrl;
   if (verify) demo = await startDemo();
+  setupMenu();
   ipcMain.handle('pane:command', command);
   ipcMain.on('action-sync:intent', relayIntent);
   ipcMain.on('action-sync:event', relayAction);

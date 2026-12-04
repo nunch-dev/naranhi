@@ -234,4 +234,219 @@ ipcRenderer.on('action-sync:apply', (_e, id: string, sourceURL: string, raw: unk
     }
   } finally { applying = false; }
 });
+
+type FoldGuideOverlayPayload = {
+  axis: 'vertical' | 'horizontal';
+  positions: number[];
+  hingeWidth: number;
+  scale: number;
+};
+
+function parseFoldGuidePayload(raw: unknown): FoldGuideOverlayPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const input = raw as { axis?: unknown; positions?: unknown; hingeWidth?: unknown; scale?: unknown };
+  if (input.axis !== 'vertical' && input.axis !== 'horizontal') return null;
+  if (!Array.isArray(input.positions)) return null;
+  const positions = input.positions
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1)
+    .slice(0, 4);
+  if (!positions.length) return null;
+  const hingeWidth =
+    typeof input.hingeWidth === 'number' && Number.isFinite(input.hingeWidth)
+      ? Math.min(120, Math.max(0, input.hingeWidth))
+      : 0;
+  const scale =
+    typeof input.scale === 'number' && Number.isFinite(input.scale)
+      ? Math.min(1, Math.max(0.2, input.scale))
+      : 1;
+  return { axis: input.axis, positions, hingeWidth, scale };
+}
+
+function setImportantStyles(el: HTMLElement, styles: Record<string, string>) {
+  for (const [prop, val] of Object.entries(styles)) {
+    el.style.setProperty(prop, val, 'important');
+  }
+}
+
+let foldHost: HTMLDivElement | undefined;
+let foldRoot: ShadowRoot | undefined;
+let activeFoldGuide: FoldGuideOverlayPayload | null = null;
+let foldDeferredBound = false;
+
+function renderFoldGuideOverlay(guide: FoldGuideOverlayPayload | null) {
+  activeFoldGuide = guide;
+  const rootEl = document.documentElement;
+  if (!rootEl) {
+    if (!foldDeferredBound) {
+      foldDeferredBound = true;
+      window.addEventListener('DOMContentLoaded', () => {
+        foldDeferredBound = false;
+        renderFoldGuideOverlay(activeFoldGuide);
+      }, { once: true });
+    }
+    return;
+  }
+  if (!guide) {
+    foldHost?.remove();
+    foldHost = undefined;
+    foldRoot = undefined;
+    return;
+  }
+  if (!foldHost || !foldHost.isConnected || !foldRoot) {
+    foldHost?.remove();
+    foldHost = document.createElement('div');
+    foldHost.setAttribute('data-pane-workbench-fold-guide', 'true');
+    foldHost.setAttribute('aria-hidden', 'true');
+    setImportantStyles(foldHost, {
+      position: 'fixed',
+      inset: '0',
+      'pointer-events': 'none',
+      'user-select': 'none',
+      'z-index': '2147483647',
+      overflow: 'hidden',
+      background: 'transparent',
+      margin: '0',
+      padding: '0',
+      border: '0',
+    });
+    foldRoot = foldHost.attachShadow({ mode: 'closed' });
+    rootEl.appendChild(foldHost);
+  }
+  foldHost.setAttribute('data-fold-axis', guide.axis);
+  foldHost.setAttribute('data-fold-count', String(guide.positions.length));
+  while (foldRoot.firstChild) foldRoot.removeChild(foldRoot.firstChild);
+
+  const inv = 1 / guide.scale;
+  const isVertical = guide.axis === 'vertical';
+  const lineThickness = Math.max(1.25, 1.5 * inv).toFixed(2);
+  const borderWidth = Math.max(1, inv).toFixed(2);
+  const dash = Math.round(6 * inv);
+  const gap = Math.round(4 * inv);
+  const shadowBlur = Math.max(1, inv).toFixed(2);
+  const bandBreadth = Math.round(14 * inv);
+  const edgeOffset = Math.round(6 * inv);
+  const fontSize = Math.round(10 * inv);
+  const padY = Math.round(3 * inv);
+  const padX = Math.round(6 * inv);
+
+  guide.positions.forEach((pos, idx) => {
+    const pct = `${(pos * 100).toFixed(4)}%`;
+    const band = document.createElement('div');
+    const axisStyles: Record<string, string> = isVertical
+      ? {
+          position: 'fixed',
+          top: '0',
+          bottom: '0',
+          left: pct,
+          transform: 'translateX(-50%)',
+          'pointer-events': 'none',
+          width: guide.hingeWidth > 0 ? `${guide.hingeWidth}px` : `${bandBreadth}px`,
+          background:
+            guide.hingeWidth > 0
+              ? 'rgba(99, 102, 241, 0.14)'
+              : 'linear-gradient(90deg, rgba(99, 102, 241, 0), rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0))',
+        }
+      : {
+          position: 'fixed',
+          left: '0',
+          right: '0',
+          top: pct,
+          transform: 'translateY(-50%)',
+          'pointer-events': 'none',
+          height: guide.hingeWidth > 0 ? `${guide.hingeWidth}px` : `${bandBreadth}px`,
+          background:
+            guide.hingeWidth > 0
+              ? 'rgba(99, 102, 241, 0.14)'
+              : 'linear-gradient(180deg, rgba(99, 102, 241, 0), rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0))',
+        };
+    if (guide.hingeWidth > 0) {
+      axisStyles['box-sizing'] = 'border-box';
+      if (isVertical) {
+        axisStyles['border-left'] = `${borderWidth}px dashed rgba(99, 102, 241, 0.72)`;
+        axisStyles['border-right'] = `${borderWidth}px dashed rgba(99, 102, 241, 0.72)`;
+      } else {
+        axisStyles['border-top'] = `${borderWidth}px dashed rgba(99, 102, 241, 0.72)`;
+        axisStyles['border-bottom'] = `${borderWidth}px dashed rgba(99, 102, 241, 0.72)`;
+      }
+    }
+    setImportantStyles(band, axisStyles);
+    foldRoot!.appendChild(band);
+
+    const line = document.createElement('div');
+    setImportantStyles(
+      line,
+      isVertical
+        ? {
+            position: 'fixed',
+            top: '0',
+            bottom: '0',
+            left: pct,
+            transform: 'translateX(-50%)',
+            width: `${lineThickness}px`,
+            'pointer-events': 'none',
+            background: `repeating-linear-gradient(to bottom, #6366f1 0 ${dash}px, transparent ${dash}px ${dash + gap}px)`,
+            filter: `drop-shadow(0 0 ${shadowBlur}px rgba(255, 255, 255, 0.85))`,
+          }
+        : {
+            position: 'fixed',
+            left: '0',
+            right: '0',
+            top: pct,
+            transform: 'translateY(-50%)',
+            height: `${lineThickness}px`,
+            'pointer-events': 'none',
+            background: `repeating-linear-gradient(to right, #6366f1 0 ${dash}px, transparent ${dash}px ${dash + gap}px)`,
+            filter: `drop-shadow(0 0 ${shadowBlur}px rgba(255, 255, 255, 0.85))`,
+          }
+    );
+    foldRoot!.appendChild(line);
+
+    const tag = document.createElement('span');
+    tag.textContent = guide.hingeWidth > 0 ? '힌지' : guide.positions.length > 1 ? `접힘선 ${idx + 1}` : '접힘선';
+    setImportantStyles(
+      tag,
+      isVertical
+        ? {
+            position: 'fixed',
+            top: `${edgeOffset}px`,
+            left: pct,
+            transform: 'translateX(-50%)',
+            'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            'font-size': `${fontSize}px`,
+            'font-weight': '600',
+            'line-height': '1',
+            'white-space': 'nowrap',
+            padding: `${padY}px ${padX}px`,
+            'border-radius': '999px',
+            background: 'rgba(15, 23, 42, 0.78)',
+            color: '#e0e7ff',
+            border: `${borderWidth}px solid rgba(129, 140, 248, 0.7)`,
+            'pointer-events': 'none',
+          }
+        : {
+            position: 'fixed',
+            left: `${edgeOffset}px`,
+            top: pct,
+            transform: 'translateY(-50%)',
+            'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            'font-size': `${fontSize}px`,
+            'font-weight': '600',
+            'line-height': '1',
+            'white-space': 'nowrap',
+            padding: `${padY}px ${padX}px`,
+            'border-radius': '999px',
+            background: 'rgba(15, 23, 42, 0.78)',
+            color: '#e0e7ff',
+            border: `${borderWidth}px solid rgba(129, 140, 248, 0.7)`,
+            'pointer-events': 'none',
+          }
+    );
+    foldRoot!.appendChild(tag);
+  });
+}
+
+ipcRenderer.on('fold-guide:set', (_e, raw: unknown) => {
+  if (window.top !== window) return;
+  renderFoldGuideOverlay(parseFoldGuidePayload(raw));
+});
 })();
