@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <path id="squircle" d="M 512,100 C 728,100 824,108 870,154 C 916,200 924,296 924,512 C 924,728 916,824 870,870 C 824,916 728,924 512,924 C 296,924 200,916 154,870 C 108,824 100,728 100,512 C 100,296 108,200 154,154 C 200,108 296,100 512,100 Z" />
+    <clipPath id="squircle-clip">
+      <use href="#squircle" />
+    </clipPath>
+
+    <filter id="icon-shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#0b0d12" flood-opacity="0.26" />
+    </filter>
+    <filter id="mark-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#05070c" flood-opacity="0.48" />
+    </filter>
+    <filter id="indigo-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="12" stdDeviation="20" flood-color="#4f46e5" flood-opacity="0.45" />
+    </filter>
+
+    <linearGradient id="bg-charcoal" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141926" />
+      <stop offset="100%" stop-color="#0c0f17" />
+    </linearGradient>
+    <radialGradient id="aurora" cx="560" cy="480" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.26" />
+      <stop offset="55%" stop-color="#1e2447" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0c0f17" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="rim-stroke" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+      <stop offset="48%" stop-color="#a5b4fc" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
+    </linearGradient>
+
+    <linearGradient id="silver-ribbon" x1="240" y1="282" x2="500" y2="742" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#dbe3f8" />
+    </linearGradient>
+    <linearGradient id="indigo-ribbon" x1="524" y1="282" x2="784" y2="742" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a5b4fc" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+  </defs>
+
+  <g filter="url(#icon-shadow)">
+    <g clip-path="url(#squircle-clip)">
+      <rect x="100" y="100" width="824" height="824" fill="url(#bg-charcoal)" />
+      <rect x="100" y="100" width="824" height="824" fill="url(#aurora)" />
+
+      <!-- Inner viewport nook panels -->
+      <rect x="344" y="296" width="148" height="342" rx="24" fill="#eef1f8" fill-opacity="0.08" stroke="#eef1f8" stroke-opacity="0.18" stroke-width="2" />
+      <rect x="628" y="296" width="148" height="342" rx="24" fill="#6366f1" fill-opacity="0.16" stroke="#a5b4fc" stroke-opacity="0.34" stroke-width="2" />
+
+      <!-- Left architectural 'ㄴ' ribbon (silver-white) -->
+      <path filter="url(#mark-shadow)"
+        d="M 262,282 L 302,282 A 22,22 0 0 1 324,304 L 324,642 A 16,16 0 0 0 340,658 L 478,658 A 22,22 0 0 1 500,680 L 500,720 A 22,22 0 0 1 478,742 L 278,742 A 38,38 0 0 1 240,704 L 240,304 A 22,22 0 0 1 262,282 Z"
+        fill="url(#silver-ribbon)" />
+
+      <!-- Right architectural 'ㄴ' ribbon (electric indigo) -->
+      <path filter="url(#indigo-glow)"
+        d="M 546,282 L 586,282 A 22,22 0 0 1 608,304 L 608,642 A 16,16 0 0 0 624,658 L 762,658 A 22,22 0 0 1 784,680 L 784,720 A 22,22 0 0 1 762,742 L 562,742 A 38,38 0 0 1 524,704 L 524,304 A 22,22 0 0 1 546,282 Z"
+        fill="url(#indigo-ribbon)" />
+    </g>
+
+    <!-- Specular inner rim -->
+    <use href="#squircle" stroke="url(#rim-stroke)" stroke-width="2.5" />
+  </g>
+</svg>

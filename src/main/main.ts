@@ -35,6 +35,11 @@ app.setPath('sessionData', dataPath);
 const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
+const appIconPath = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
+function loadAppIcon() {
+  const icon = nativeImage.createFromPath(appIconPath);
+  return icon.isEmpty() ? undefined : icon;
+}
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
 type Conditions = { pageScheme: PageScheme };
 type Emulation = { metrics: ReturnType<typeof responsiveMetrics>; pageScheme: PageScheme };
@@ -906,8 +911,10 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
 }
 function createWindow() {
   nativeTheme.themeSource = settings.theme;
+  const appIcon = loadAppIcon();
   win = new BaseWindow({
     width: 1360, height: 850, minWidth: 850, minHeight: 550, title: '나란히',
+    ...(appIcon ? { icon: appIcon } : {}),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f3f5f9',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {})
   });
@@ -1298,6 +1305,11 @@ void app.whenReady().then(async () => {
   selected.responsive = settings.defaultDevices.map(device => ({ id: randomUUID(), profile: 'shared', device: { ...device } }));
   url = settings.defaultUrl;
   if (verify) demo = await startDemo();
+  if (process.platform === 'darwin') {
+    const appIcon = loadAppIcon();
+    if (appIcon) app.dock?.setIcon(appIcon);
+    app.setAboutPanelOptions({ applicationName: '나란히', iconPath: appIconPath });
+  }
   setupMenu();
   ipcMain.handle('pane:command', command);
   ipcMain.on('action-sync:intent', relayIntent);

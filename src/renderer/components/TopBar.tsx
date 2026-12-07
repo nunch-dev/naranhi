@@ -74,9 +74,16 @@ export function TopBar({
     <header className="studio-topbar flex items-center justify-between gap-3 px-3.5">
       <div className="topbar-start flex shrink-0 items-center gap-3 min-w-0">
         <div className="identity flex items-center gap-2 text-sm tracking-tight text-foreground whitespace-nowrap">
-          <svg className="size-[18px] shrink-0 fill-none stroke-brand-ink stroke-[1.85]" viewBox="0 0 24 24" aria-hidden="true">
-            <rect width="18" height="18" x="3" y="3" rx="3" />
-            <path d="M10 3v18M10 12h11" />
+          <svg
+            className="size-[18px] shrink-0 fill-none"
+            viewBox="0 0 24 24"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4.5 5v12.5a1.5 1.5 0 0 0 1.5 1.5h4.5" className="stroke-foreground" />
+            <path d="M13.5 5v12.5a1.5 1.5 0 0 0 1.5 1.5h4.5" className="stroke-brand-ink" />
           </svg>
           <strong className="font-semibold">나란히</strong>
         </div>

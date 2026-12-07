@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', source));
 const read = path => readFile(new URL(path, source), 'utf8');
 const write = (path, content) => writeFile(new URL(path, output), content);
 
-await Promise.all(['main', 'shared', 'renderer', 'preload'].map(dir =>
+await Promise.all(['main', 'shared', 'renderer', 'preload', 'assets'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
 for (const file of ['main/main', 'main/capture-all', 'main/demo', 'main/frame-console', 'main/frame-order', 'main/settings', 'main/verify-capture-all', 'shared/model', 'shared/devices', 'shared/frames',
@@ -48,4 +48,7 @@ await Promise.all([
     '-o', fileURLToPath(new URL('./renderer/shell.css', output)),
   ], { cwd: root }),
   copyFile(new URL('./renderer/shell.html', source), new URL('./renderer/shell.html', output)),
+  copyFile(new URL('./assets/icon.png', source), new URL('./assets/icon.png', output)),
+  copyFile(new URL('./assets/icon.icns', source), new URL('./assets/icon.icns', output)),
+  copyFile(new URL('./assets/icon.svg', source), new URL('./assets/icon.svg', output)),
 ]);
