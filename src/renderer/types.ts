@@ -1,3 +1,5 @@
+import type { PageScheme } from '../shared/frame-conditions.ts';
+
 export type DeviceScreen = { width: number; height: number; dpr: number };
 export type FoldAxis = 'vertical' | 'horizontal';
 export type FoldGuide = {
@@ -38,6 +40,7 @@ export type PaneItem = {
   navigation?: 'reference' | 'same' | 'moving' | 'different' | 'outside';
   profile: 'shared' | 'a' | 'b' | 'guest';
   status: string;
+  pageScheme: PageScheme;
   preset?: {
     name: string;
     mobile: boolean;

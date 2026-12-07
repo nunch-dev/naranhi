@@ -10,10 +10,13 @@ import type { Mode, Profile } from '../shared/model.ts';
 import { consolePaneLabel } from '../shared/pane-label.ts';
 import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
+import { isPageScheme } from '../shared/frame-conditions.ts';
+import type { PageScheme } from '../shared/frame-conditions.ts';
 import { startDemo } from './demo.ts';
 import { createFrameConsole } from './frame-console.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
 import { verifyConsole } from './verify-console.ts';
+import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
@@ -27,7 +30,13 @@ const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { id: string; clip: View; view: WebContentsView; contents: WebContents; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; appliedFoldGuide?: string; rendererNavigation?: boolean };
+type Conditions = { pageScheme: PageScheme };
+type Emulation = { metrics: ReturnType<typeof responsiveMetrics>; pageScheme: PageScheme };
+type Pane = {
+  id: string; clip: View; view: WebContentsView; contents: WebContents; profile: Profile; error: string; ready: boolean;
+  device?: DeviceChoice; conditions: Conditions; appliedMetrics?: string; appliedScheme?: PageScheme;
+  pendingEmulation?: Emulation; emulating?: boolean; appliedFoldGuide?: string; rendererNavigation?: boolean;
+};
 let win: BaseWindow, ui: WebContentsView;
 let overlayOpen = false;
 let consoleDockOpen = true;
@@ -51,7 +60,7 @@ type ActionSync = {
 };
 let actionSync: ActionSync | undefined;
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
-type Selection = { id: string; profile: Profile; device?: DeviceChoice };
+type Selection = { id: string; profile: Profile; device?: DeviceChoice; conditions?: Conditions };
 const selected: Record<Mode, Selection[]> = {
   sessions: [{ id: randomUUID(), profile: 'a' }, { id: randomUUID(), profile: 'b' }],
   responsive: initialDevices.map(device => ({ id: randomUUID(), profile: 'shared', device }))
@@ -78,12 +87,14 @@ function openFrameTools(pane: Pane, point?: { x: number; y: number }) {
   contents.openDevTools({ mode: 'detach', activate: true });
   if (point) contents.inspectElement(point.x, point.y);
 }
-function make({ id, profile, device }: Selection): Pane {
+function make(selection: Selection): Pane {
+  const { id, profile, device } = selection;
+  const conditions = selection.conditions ??= { pageScheme: 'auto' };
   const clip = new View();
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
   clip.addChildView(view);
   const contents = view.webContents;
-  const p: Pane = { id, clip, view, contents, profile, device, error: '', ready: false };
+  const p: Pane = { id, clip, view, contents, profile, device, conditions, error: '', ready: false };
   contents.on('console-message', ({ level, message }) => {
     const index = active.indexOf(p);
     if (index < 0) return;
@@ -122,6 +133,8 @@ function make({ id, profile, device }: Selection): Pane {
     if (details.isMainFrame && !details.isSameDocument) {
       p.ready = false;
       p.appliedMetrics = undefined;
+      p.appliedScheme = undefined;
+      p.pendingEmulation = undefined;
       p.appliedFoldGuide = undefined;
     }
   });
@@ -154,6 +167,8 @@ function make({ id, profile, device }: Selection): Pane {
   view.webContents.on('render-process-gone', () => {
     p.ready = false;
     p.appliedMetrics = undefined;
+    p.appliedScheme = undefined;
+    p.pendingEmulation = undefined;
     p.appliedFoldGuide = undefined;
     p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
     if (!contents.isDestroyed() && contents.isDevToolsOpened()) contents.closeDevTools();
@@ -188,7 +203,11 @@ function state() {
       return {
         id: p.id, profile: p.profile, navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
         status: p.error || (p.contents.isDestroyed() ? '화면이 종료됐어요.' : p.contents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
-        preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen, foldGuide }
+        ...p.conditions,
+        preset: preset && screen && {
+          name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture,
+          screen, foldGuide
+        }
       };
     })
   });
@@ -203,7 +222,10 @@ function bounds() {
   ui.setBounds({ x: 0, y: 0, width, height });
   const workHeight = height - (consoleDockOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight);
   if (overlayOpen) {
-    active.forEach(p => { p.clip.setVisible(false); p.view.setVisible(false); });
+    active.forEach(p => {
+      p.clip.setVisible(false); p.view.setVisible(false);
+      if (mode === 'responsive') requestEmulation(p, null);
+    });
     return;
   }
   if (mode === 'sessions') {
@@ -217,7 +239,10 @@ function bounds() {
   }
   const scene = frameScene;
   if (!scene || scene.dragging) {
-    active.forEach(p => { p.clip.setVisible(false); p.view.setVisible(false); });
+    active.forEach(p => {
+      p.clip.setVisible(false); p.view.setVisible(false);
+      requestEmulation(p, null);
+    });
     return;
   }
   const origin = scene.viewport;
@@ -226,7 +251,11 @@ function bounds() {
   const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, workHeight - y)) };
   for (const p of active) {
     const rect = scene.frames.get(p.id);
-    if (!rect) { p.clip.setVisible(false); p.view.setVisible(false); continue; }
+    if (!rect) {
+      p.clip.setVisible(false); p.view.setVisible(false);
+      requestEmulation(p, null);
+      continue;
+    }
     const visible = visibleFrameBounds(rect, area);
     const show = Boolean(visible) && Boolean(url) && !p.contents.isDestroyed();
     p.clip.setVisible(show);
@@ -235,22 +264,19 @@ function bounds() {
       p.clip.setBounds({ x: x + visible.x, y: y + visible.y, width: visible.width, height: visible.height });
       p.view.setBounds({ x: visible.offsetX, y: visible.offsetY, width: rect.width, height: rect.height });
     }
-    const preset = findDevice(p.device?.id, settings.customPresets);
-    const contents = p.contents;
-    // Do not call the native emulation method before a render widget exists.
-    if (!preset || !p.device || contents.isDestroyed() || contents.isCrashed()) continue;
-    const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile);
+    const metrics = frameMetrics(p, rect);
     syncFoldGuide(p, metrics?.params.scale ?? 1);
-    if (!metrics || p.appliedMetrics === metrics.key) continue;
-    p.appliedMetrics = metrics.key;
-    void emulate(p, metrics.key, metrics.params);
+    requestEmulation(p, metrics);
   }
 }
-function paneFoldScale(p: Pane): number {
-  const rect = frameScene?.frames.get(p.id);
+function frameMetrics(p: Pane, rect: FrameRect | undefined) {
   const preset = findDevice(p.device?.id, settings.customPresets);
-  if (!rect || !preset || !p.device) return 1;
-  return responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile)?.params.scale ?? 1;
+  if (!rect || !preset || !p.device) return null;
+  const screen = deviceScreen(preset, p.device.posture, p.device.orientation);
+  return responsiveMetrics(p.ready, rect, screen, preset.mobile);
+}
+function paneFoldScale(p: Pane): number {
+  return frameMetrics(p, frameScene?.frames.get(p.id))?.params.scale ?? 1;
 }
 function syncFoldGuide(p: Pane, scale = 1, force = false) {
   const contents = p.view.webContents;
@@ -268,18 +294,56 @@ function syncFoldGuide(p: Pane, scale = 1, force = false) {
   p.appliedFoldGuide = key;
   contents.send('fold-guide:set', payload);
 }
+function requestEmulation(p: Pane, metrics: Emulation['metrics']) {
+  // Do not send emulation commands before a render widget exists.
+  if (!p.ready || p.contents.isDestroyed() || p.contents.isCrashed()) return;
+  p.pendingEmulation = { metrics, pageScheme: p.conditions.pageScheme };
+  if (!p.emulating) void emulate(p);
+}
 // Electron's enableDeviceEmulation lays a mobile page out at a desktop width
 // (360 came out as 1440); the DevTools protocol override yields the preset.
-async function emulate(p: Pane, key: string, params: NonNullable<ReturnType<typeof responsiveMetrics>>['params']) {
-  const debug = p.view.webContents.debugger;
+async function emulate(p: Pane) {
+  const { contents } = p;
+  p.emulating = true;
   try {
-    if (!debug.isAttached()) debug.attach('1.3');
-    await debug.sendCommand('Emulation.setDeviceMetricsOverride', params);
-    await debug.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: params.mobile });
-  } catch (error) {
-    // Let the next layout pass apply it again instead of keeping a size that never took effect.
-    if (p.appliedMetrics === key) p.appliedMetrics = undefined;
-    console.error('Device emulation failed', error);
+    // Finish each batch before consuming the latest layout and scheme together.
+    while (p.pendingEmulation && p.ready && !contents.isDestroyed() && !contents.isCrashed()) {
+      const { metrics, pageScheme } = p.pendingEmulation;
+      p.pendingEmulation = undefined;
+      const debug = contents.debugger;
+      if (!debug.isAttached()) {
+        p.appliedMetrics = undefined;
+        p.appliedScheme = undefined;
+        if (!metrics && pageScheme === 'auto') continue;
+      }
+      const updateMetrics = metrics && p.appliedMetrics !== metrics.key;
+      const updateScheme = p.appliedScheme !== pageScheme;
+      if (!updateMetrics && !updateScheme) continue;
+      try {
+        if (!debug.isAttached()) debug.attach('1.3');
+        const commands = [];
+        if (updateMetrics) {
+          p.appliedMetrics = metrics.key;
+          commands.push(debug.sendCommand('Emulation.setDeviceMetricsOverride', metrics.params));
+          commands.push(debug.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: metrics.params.mobile }));
+        }
+        if (updateScheme) {
+          p.appliedScheme = pageScheme;
+          commands.push(debug.sendCommand('Emulation.setEmulatedMedia', {
+            features: pageScheme === 'auto' ? [] : [{ name: 'prefers-color-scheme', value: pageScheme }],
+          }));
+        }
+        const results = await Promise.allSettled(commands);
+        for (const result of results) if (result.status === 'rejected') throw result.reason;
+      } catch (error) {
+        // Retry on the next layout instead of caching an override that did not take effect.
+        if (updateMetrics) p.appliedMetrics = undefined;
+        if (updateScheme) p.appliedScheme = undefined;
+        if (!contents.isDestroyed()) console.error('Device emulation failed', error);
+      }
+    }
+  } finally {
+    p.emulating = false;
   }
 }
 function mount(p: Pane) {
@@ -601,7 +665,13 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     bounds();
     return;
   }
-  if (action === 'frame-move' && mode === 'responsive') {
+  if (action === 'frame-scheme') {
+    if (mode !== 'responsive' || typeof payload !== 'string' || !isPageScheme(data)) return;
+    const pane = active.find(p => p.id === payload && p.device);
+    if (!pane) return;
+    pane.conditions.pageScheme = data;
+    bounds();
+  } else if (action === 'frame-move' && mode === 'responsive') {
     const order = moveResponsiveOrder(active, selected.responsive, payload, data);
     if (order) {
       active = order.active;
@@ -642,7 +712,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     }
     if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id, settings.customPresets)?.open) {
       p.device = { ...p.device, posture: p.device.posture === 'closed' ? 'open' : 'closed' };
-      selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
+      selected.responsive[payload].device = p.device;
       bounds();
       syncFoldGuide(p, paneFoldScale(p), true);
     }
@@ -651,7 +721,8 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       if (preset?.mobile) {
         const screen = deviceScreen(preset, p.device.posture, p.device.orientation);
         p.device = { ...p.device, orientation: screen.width > screen.height ? 'portrait' : 'landscape' };
-        selected.responsive[payload] = { id: p.id, profile: p.profile, device: p.device };
+        selected.responsive[payload].device = p.device;
+        bounds();
         syncFoldGuide(p, paneFoldScale(p), true);
       }
     }
@@ -764,6 +835,7 @@ async function verifyDesktop() {
   await choose('responsive');
   for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(active.every(p => p.appliedMetrics), 'All loaded responsive panes must apply their metrics');
+  await verifyFrameConditions(ui.webContents, active.map(p => p.contents));
   for (const size of [1320, 990]) {
     // Leave enough height above the persistent console bar for the tablet's
     // scale to start above its 360px minimum in the subsequent resize test.

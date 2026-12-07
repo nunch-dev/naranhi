@@ -17,6 +17,8 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
+import { isPageScheme } from '../../shared/frame-conditions.ts';
+import type { PageScheme } from '../../shared/frame-conditions.ts';
 import { MIN_FRAME_WIDTH } from '../../shared/frames.ts';
 import type { FrameSize } from '../../shared/frames.ts';
 import { consolePaneLabel } from '../../shared/pane-label.ts';
@@ -33,6 +35,8 @@ const navigationLabels: Record<NonNullable<PaneItem['navigation']>, string> = {
   moving: '이동 중',
 };
 
+const pageSchemes: Record<PageScheme, string> = { auto: '자동', light: '라이트', dark: '다크' };
+
 export function PaneCard({
   index,
   total,
@@ -44,6 +48,7 @@ export function PaneCard({
   x,
   isDragging,
   onCommand,
+  onPageSchemeChange,
   onProfileChange,
   onMoveDelta,
   onStartResize,
@@ -64,6 +69,7 @@ export function PaneCard({
   x: number;
   isDragging: boolean;
   onCommand: (action: string, index: number) => void;
+  onPageSchemeChange: (paneId: string, scheme: PageScheme) => void;
   onProfileChange: (index: number, profile: string) => void;
   onMoveDelta: (index: number, delta: number) => void;
   onStartResize: (item: PaneItem, screen: FrameSize, e: React.PointerEvent<HTMLButtonElement>) => void;
@@ -236,6 +242,23 @@ export function PaneCard({
               <Camera className="size-3.5" aria-hidden="true" />
             </Button>
           </StudioTooltip>
+
+          {mode === 'responsive' && (
+            <label className="ml-1 flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+              페이지 색상
+              <select
+                data-page-scheme
+                value={item.pageScheme}
+                onChange={e => {
+                  const value = e.currentTarget.value;
+                  if (isPageScheme(value)) onPageSchemeChange(item.id, value);
+                }}
+                className="h-6 rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {Object.entries(pageSchemes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          )}
 
           <span className="status ml-auto truncate pl-1 text-xs text-muted-foreground" title={item.status}>
             {item.status}

@@ -21,6 +21,7 @@ import { OptionsPage } from './components/OptionsPage.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
 
 const FRAME_FOOTER_HEIGHT = 36;
+const RESPONSIVE_CARD_CHROME_HEIGHT = paneGrid.toolsHeight + FRAME_FOOTER_HEIGHT;
 const themeOrder: readonly ThemePreference[] = ['system', 'light', 'dark'];
 const scaleMultipliers: Record<AppSettings['scalePreset'], number> = {
   compact: 0.82,
@@ -343,7 +344,7 @@ export function App() {
   const capacity = React.useMemo(
     () => ({
       width: Math.max(0, canvasSize.width - 40),
-      height: Math.max(0, canvasSize.height - (paneGrid.toolsHeight + FRAME_FOOTER_HEIGHT + 32)),
+      height: Math.max(0, canvasSize.height - (RESPONSIVE_CARD_CHROME_HEIGHT + 32)),
     }),
     [canvasSize]
   );
@@ -374,7 +375,7 @@ export function App() {
     const baseStripItems: StripItem[] = items.map((item, i) => ({
       id: item.id,
       width: Math.max(MIN_FRAME_WIDTH, list[i].width),
-      height: paneGrid.toolsHeight + list[i].height + FRAME_FOOTER_HEIGHT,
+      height: list[i].height + RESPONSIVE_CARD_CHROME_HEIGHT,
     }));
     let orderedStripItems = baseStripItems;
     if (optimisticOrderIds && optimisticOrderIds.length === baseStripItems.length) {
@@ -847,6 +848,7 @@ export function App() {
                 x={placement?.x ?? 0}
                 isDragging={dragPreview?.id === item.id}
                 onCommand={(action, idx) => void command(action, idx)}
+                onPageSchemeChange={(id, scheme) => void command('frame-scheme', id, scheme)}
                 onProfileChange={(idx, profile) => void command('profile', idx, profile)}
                 onMoveDelta={(idx, delta) => {
                   const target = items[idx + delta];
