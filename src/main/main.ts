@@ -1,4 +1,4 @@
-import { app, BaseWindow, dialog, ipcMain, Menu, nativeTheme, session, View, WebContentsView } from 'electron';
+import { app, BaseWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, session, View, WebContentsView } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -13,8 +13,10 @@ import type { FrameRect } from '../shared/frames.ts';
 import { isPageScheme } from '../shared/frame-conditions.ts';
 import type { PageScheme } from '../shared/frame-conditions.ts';
 import { startDemo } from './demo.ts';
+import { CaptureAllError, composeResponsiveCapture } from './capture-all.ts';
 import { createFrameConsole } from './frame-console.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
+import { verifyCaptureAll } from './verify-capture-all.ts';
 import { verifyConsole } from './verify-console.ts';
 import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { verifySyncToggles } from './verify-sync-toggles.ts';
@@ -39,7 +41,8 @@ type Emulation = { metrics: ReturnType<typeof responsiveMetrics>; pageScheme: Pa
 type Pane = {
   id: string; clip: View; view: WebContentsView; contents: WebContents; profile: Profile; error: string; ready: boolean;
   device?: DeviceChoice; conditions: Conditions; appliedMetrics?: string; appliedScheme?: PageScheme;
-  pendingEmulation?: Emulation; emulating?: boolean; appliedFoldGuide?: string; rendererNavigation?: boolean;
+  pendingEmulation?: Emulation; emulating?: boolean; emulationTask?: Promise<void>;
+  capturing?: boolean; appliedFoldGuide?: string; rendererNavigation?: boolean;
 };
 let win: BaseWindow, ui: WebContentsView;
 let overlayOpen = false;
@@ -236,6 +239,7 @@ function bounds() {
   const workHeight = height - (consoleDockOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight);
   if (overlayOpen) {
     active.forEach(p => {
+      if (p.capturing) return;
       p.clip.setVisible(false); p.view.setVisible(false);
       if (mode === 'responsive') requestEmulation(p, null);
     });
@@ -253,6 +257,7 @@ function bounds() {
   const scene = frameScene;
   if (!scene || scene.dragging) {
     active.forEach(p => {
+      if (p.capturing) return;
       p.clip.setVisible(false); p.view.setVisible(false);
       requestEmulation(p, null);
     });
@@ -263,6 +268,7 @@ function bounds() {
   const x = Math.max(0, origin.x), y = Math.max(paneGrid.top, origin.y);
   const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, workHeight - y)) };
   for (const p of active) {
+    if (p.capturing) continue;
     const rect = scene.frames.get(p.id);
     if (!rect) {
       p.clip.setVisible(false); p.view.setVisible(false);
@@ -293,7 +299,7 @@ function paneFoldScale(p: Pane): number {
 }
 function syncFoldGuide(p: Pane, scale = 1, force = false) {
   const contents = p.view.webContents;
-  if (contents.isDestroyed() || contents.isCrashed() || !p.ready) return;
+  if (p.capturing || contents.isDestroyed() || contents.isCrashed() || !p.ready) return;
   const preset = findDevice(p.device?.id, settings.customPresets);
   const guide = mode === 'responsive' && settings.showFoldGuides && preset && p.device
     ? deviceFoldGuide(preset, p.device.posture, p.device.orientation)
@@ -311,7 +317,7 @@ function requestEmulation(p: Pane, metrics: Emulation['metrics']) {
   // Do not send emulation commands before a render widget exists.
   if (!p.ready || p.contents.isDestroyed() || p.contents.isCrashed()) return;
   p.pendingEmulation = { metrics, pageScheme: p.conditions.pageScheme };
-  if (!p.emulating) void emulate(p);
+  if (!p.emulating && !p.capturing) p.emulationTask = emulate(p);
 }
 // Electron's enableDeviceEmulation lays a mobile page out at a desktop width
 // (360 came out as 1440); the DevTools protocol override yields the preset.
@@ -519,6 +525,88 @@ function persistSettings() {
 function openOptionsInUI() {
   if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('pane:open-options');
 }
+let captureAllInProgress = false;
+async function captureAll() {
+  if (mode !== 'responsive' || !url || !active.length) throw new CaptureAllError('반응형 보기에서 페이지를 먼저 열어 주세요.');
+  if (captureAllInProgress) throw new CaptureAllError('이미 전체 화면을 캡처하고 있어요.');
+  const owner = win;
+  const frames = active.map((pane, index) => {
+    const device = pane.device;
+    const preset = findDevice(device?.id, settings.customPresets);
+    if (!device || !preset) throw new CaptureAllError('프레임의 기기 설정을 찾을 수 없어요.');
+    const screen = deviceScreen(preset, device.posture, device.orientation);
+    const metrics = responsiveMetrics(true, screen, screen, preset.mobile);
+    if (!metrics) throw new CaptureAllError('캡처할 화면 크기를 확인할 수 없어요.');
+    const label = consolePaneLabel('responsive', index, {
+      profile: pane.profile, preset: { name: preset.name, foldable: Boolean(preset.open), posture: device.posture },
+    });
+    return { pane, device, screen, metrics, label };
+  });
+  captureAllInProgress = true;
+  try {
+    const captures = [];
+    for (const { pane, device, screen, metrics, label } of frames) {
+      const { contents } = pane;
+      const available = () => mode === 'responsive' && active.includes(pane) && pane.device === device
+        && pane.ready && !pane.error && !contents.isDestroyed() && !contents.isCrashed() && !contents.isLoadingMainFrame();
+      if (!available()) throw new CaptureAllError(`${label}: 캡처하려면 화면이 준비되어 있어야 해요.`);
+      const frame = contents.mainFrame;
+      const debug = contents.debugger;
+      let resized = false;
+      pane.capturing = true;
+      try {
+        await pane.emulationTask;
+        if (!available()) throw new CaptureAllError('캡처하는 동안 프레임이 변경됐어요. 다시 시도해 주세요.');
+        if (!debug.isAttached()) debug.attach('1.3');
+        // The preview surface can be clipped, scaled down or still 0×0 for a
+        // never-shown frame. CDP paints the live page without revealing it.
+        resized = true;
+        await debug.sendCommand('Emulation.setDeviceMetricsOverride', { ...metrics.params, dontSetVisibleSize: false });
+        const { data } = await debug.sendCommand('Page.captureScreenshot', {
+          format: 'png', fromSurface: true, captureBeyondViewport: false,
+        });
+        if (!available() || contents.mainFrame !== frame) {
+          throw new CaptureAllError('캡처하는 동안 프레임이 변경됐어요. 다시 시도해 주세요.');
+        }
+        const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
+        const size = image.getSize();
+        if (image.isEmpty() || Math.abs(size.width - screen.width * screen.dpr) > 1
+            || Math.abs(size.height - screen.height * screen.dpr) > 1) {
+          throw new CaptureAllError(`${label}: 전체 뷰포트를 캡처할 수 없어요.`);
+        }
+        captures.push({ label, width: screen.width, height: screen.height,
+          image: image.resize({ width: screen.width, height: screen.height, quality: 'best' }) });
+      } finally {
+        try {
+          if (resized && !contents.isDestroyed() && !contents.isCrashed() && debug.isAttached()) {
+            // Clearing also releases the temporary native surface size.
+            pane.appliedMetrics = undefined;
+            await debug.sendCommand('Emulation.clearDeviceMetricsOverride');
+          }
+        } finally {
+          pane.capturing = false;
+          if (active.includes(pane) && mode === 'responsive' && !owner.isDestroyed()) {
+            bounds();
+            // Overlay and drag paths hide the view without applying preview
+            // metrics; restore those too when capture ran on a hidden canvas.
+            if (overlayOpen || frameScene?.dragging) {
+              requestEmulation(pane, frameMetrics(pane, frameScene?.frames.get(pane.id)));
+            }
+            await pane.emulationTask;
+          }
+        }
+      }
+    }
+    const png = await composeResponsiveCapture(captures);
+    if (owner.isDestroyed()) return;
+    const result = await dialog.showSaveDialog(owner, {
+      defaultPath: '나란히-전체-화면.png', filters: [{ name: 'PNG', extensions: ['png'] }],
+    });
+    if (!result.canceled && result.filePath) await writeFile(result.filePath, png);
+  } finally {
+    captureAllInProgress = false;
+  }
+}
 function setupMenu() {
   const settingsItem: MenuItemConstructorOptions = {
     label: '설정…',
@@ -571,6 +659,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     throw new Error('Untrusted request');
   }
   if (action === 'console-snapshot') return frameConsole.snapshot();
+  if (action === 'capture-all') return captureAll();
   if (action === 'console-clear') return frameConsole.clear();
   if (action === 'console-inspect') {
     if (typeof payload !== 'number' || !Number.isSafeInteger(payload)) return;
@@ -1047,6 +1136,7 @@ async function verifyDesktop() {
   await ui.webContents.executeJavaScript('document.querySelector("#canvas").scrollLeft = 120');
   await waitUntil(() => active[0].view.getVisible() && active[0].view.getBounds().x < 0 && active[0].clip.getBounds().x >= 0,
     'Partially scrolled frame must stay visible inside its clipping container');
+  await verifyCaptureAll(ui.webContents, active);
   await ui.webContents.executeJavaScript('document.querySelector("#canvas").scrollLeft = 0');
   await waitUntil(() => active[0].view.getBounds().x === 0, 'Restoring scroll must unclip the leading frame');
   const portrait = active[0], neighbor = active[1];

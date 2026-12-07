@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowUpDown, ChevronDown, Columns3, CopyPlus, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowUpDown, Camera, ChevronDown, Columns3, CopyPlus, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { filterDevicePresets } from '../../shared/devices.ts';
 import type { Preset } from '../types.ts';
 import { DeviceMock, deviceKind, kindNames, sizeText } from './DeviceMock.tsx';
@@ -13,6 +13,8 @@ export function PresetTray({
   selectedPresetId,
   presetOpen,
   responsiveEnabled,
+  capturingAll,
+  onCaptureAll,
   itemCount,
   chromium,
   fitMode,
@@ -30,6 +32,8 @@ export function PresetTray({
   selectedPresetId: string;
   presetOpen: boolean;
   responsiveEnabled: boolean;
+  capturingAll: boolean;
+  onCaptureAll: () => void;
   itemCount: number;
   chromium: string;
   fitMode: 'manual' | 'fit-all' | 'fit-height';
@@ -531,6 +535,14 @@ export function PresetTray({
               </Button>
             </StudioTooltip>
           </div>
+          <StudioTooltip label="열린 모든 프레임을 PNG 한 장으로 저장" side="bottom">
+            <Button type="button" id="capture-all" variant="outline" size="sm"
+              aria-label="전체 PNG 저장" aria-busy={capturingAll}
+              disabled={!itemCount || capturingAll} onClick={onCaptureAll}>
+              <Camera className="size-4" aria-hidden="true" />
+              <span className="max-[1100px]:hidden">{capturingAll ? '저장 중…' : '전체 PNG 저장'}</span>
+            </Button>
+          </StudioTooltip>
         </>
       )}
 

@@ -64,6 +64,7 @@ export function App() {
   const [notice, setNotice] = React.useState('');
   const [selectedPresetId, setSelectedPresetId] = React.useState('');
   const [presetOpen, setPresetOpen] = React.useState(false);
+  const [capturingAll, setCapturingAll] = React.useState(false);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [consoleOpen, setConsoleOpen] = React.useState(false);
   const overlayOpen = optionsOpen || presetOpen;
@@ -795,6 +796,15 @@ export function App() {
         presetOpen={presetOpen}
         responsiveEnabled={mode === 'responsive'}
         itemCount={items.length}
+        capturingAll={capturingAll}
+        onCaptureAll={async () => {
+          setCapturingAll(true);
+          try {
+            await command('capture-all');
+          } finally {
+            setCapturingAll(false);
+          }
+        }}
         chromium={paneState?.chromium ?? ''}
         fitMode={fitMode}
         onSelectPreset={setSelectedPresetId}
