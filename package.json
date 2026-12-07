@@ -3,7 +3,7 @@
   "productName": "나란히",
   "version": "0.1.0",
   "private": true,
-  "description": "A local responsive preview and browser session workbench",
+  "description": "여러 기기 화면에서 웹페이지의 반응형 레이아웃과 계정별 동작을 나란히 비교하는 데스크톱 앱",
   "main": "dist/main/main.js",
   "type": "module",
   "engines": {

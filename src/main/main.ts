@@ -808,7 +808,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       return (async () => {
         const bitmap = await p.view.webContents.capturePage();
         if (bitmap.isEmpty()) throw new Error('캡처할 화면이 없어요.');
-        const result = await dialog.showSaveDialog(win, { defaultPath: 'pane-' + (payload + 1) + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] });
+        const result = await dialog.showSaveDialog(win, { defaultPath: '나란히-화면-' + (payload + 1) + '.png', filters: [{ name: 'PNG', extensions: ['png'] }] });
         if (!result.canceled && result.filePath) await writeFile(result.filePath, bitmap.toPNG());
       })();
     }

@@ -29,7 +29,7 @@ main{max-width:42rem;margin:auto;background:white;border:1px solid #dbe4ef;borde
 small{color:#315495;font-weight:700}h1{font-size:clamp(24px,4vw,36px);margin:10px 0}
 p{line-height:1.6}form{display:inline-block;margin:4px}
 label{display:block;margin:12px 4px}input{font:inherit;max-width:100%;padding:8px}button{background:#294277;color:#fff;border:0;border-radius:8px;padding:12px;cursor:pointer;font:inherit}
-</style><main><small>LOCAL DEMO / 가짜 계정</small><h1>권한 비교</h1>
+</style><main><small>나란히 데모 · 테스트 계정</small><h1>계정별 권한 비교</h1>
 <p>같은 페이지라도 로그인한 역할에 따라 다른 화면이 나와요.</p>
 <p id="role"><strong>${role === 'reviewer' ? '결재자' : role === 'staff' ? '일반 직원' : '로그인 안 됨'}</strong></p>
 <p id="capability">${role === 'reviewer' ? '결재 문서 검토 가능' : role === 'staff' ? '내가 작성한 문서만 표시' : '아래에서 가짜 역할을 선택해 보세요.'}</p>
