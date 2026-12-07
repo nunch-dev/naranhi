@@ -65,7 +65,6 @@ export type PaneState = {
   url: string;
   settings: AppSettings;
   chromium: string;
-  maxPanes: number;
   actionEnabled: boolean;
   actionAddress?: string;
   presets: Preset[];

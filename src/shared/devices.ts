@@ -79,7 +79,6 @@ export const devicePresets: readonly Device[] = [
   fold('surface-duo', 'Surface Duo', 540, 720, 1114, 720, 2.5, { axis: 'vertical', positions: [0.5], hingeWidth: 34 }),
 ];
 export const initialDevices: readonly DeviceChoice[] = ['small', 'medium', 'large'].map(id => ({ id, posture: 'closed' }));
-export const maxResponsivePanes = 8;
 
 const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['갤럭시', ['galaxy']],
@@ -137,10 +136,9 @@ export function deviceScreen(preset: Device, posture: Posture, orientation?: Ori
       (orientation === 'landscape') === (screen.width > screen.height)) return screen;
   return { ...screen, width: screen.height, height: screen.width };
 }
-export function deviceChoices(id: unknown, pair: boolean, slots: number, extra: readonly Device[] = []): DeviceChoice[] {
+export function deviceChoices(id: unknown, pair: boolean, extra: readonly Device[] = []): DeviceChoice[] {
   const device = findDevice(id, extra);
-  const count = pair ? 2 : 1;
-  if (!device || (pair && !device.open) || slots < count) return [];
+  if (!device || (pair && !device.open)) return [];
   return pair ? [{ id: device.id, posture: 'closed' }, { id: device.id, posture: 'open' }] : [{ id: device.id, posture: 'closed' }];
 }
 

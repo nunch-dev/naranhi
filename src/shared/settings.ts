@@ -1,4 +1,4 @@
-import { allDevicePresets, findDevice, initialDevices, maxResponsivePanes } from './devices.ts';
+import { allDevicePresets, findDevice, initialDevices } from './devices.ts';
 import type { Device, DeviceChoice, Orientation, Posture } from './devices.ts';
 import { webURL } from './model.ts';
 import type { Mode } from './model.ts';
@@ -142,7 +142,7 @@ export function sanitizeDeviceChoices(raw: unknown, customPresets: readonly Devi
   if (!Array.isArray(raw)) return initialDevices.map(d => ({ ...d }));
   const choices: DeviceChoice[] = [];
   for (const entry of raw) {
-    if (choices.length >= maxResponsivePanes || !entry || typeof entry !== 'object') continue;
+    if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
     const preset = findDevice(item.id, customPresets);
     if (!preset) continue;

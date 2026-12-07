@@ -14,7 +14,6 @@ export function PresetTray({
   presetOpen,
   responsiveEnabled,
   itemCount,
-  maxPanes,
   chromium,
   fitMode,
   onSelectPreset,
@@ -32,7 +31,6 @@ export function PresetTray({
   presetOpen: boolean;
   responsiveEnabled: boolean;
   itemCount: number;
-  maxPanes: number;
   chromium: string;
   fitMode: 'manual' | 'fit-all' | 'fit-height';
   onSelectPreset: (id: string) => void;
@@ -101,7 +99,7 @@ export function PresetTray({
     }
   }, [filteredPresets, activeId]);
 
-  const currentModel = presets.find(p => p.id === selectedPresetId) ?? presets[0];
+  const currentModel = presets.find(p => p.id === selectedPresetId);
   const previewModel = presets.find(p => p.id === activeId) ?? currentModel;
   const groups = React.useMemo(() => {
     const map = new Map<string, Preset[]>();
@@ -389,7 +387,7 @@ export function PresetTray({
                   type="button"
                   variant="default"
                   size="sm"
-                  disabled={!responsiveEnabled || itemCount >= maxPanes}
+                  disabled={!responsiveEnabled}
                   onClick={() => {
                     onQuickAdd(previewModel.id, false);
                     onOpenChange(false);
@@ -404,7 +402,7 @@ export function PresetTray({
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!responsiveEnabled || itemCount >= maxPanes - 1}
+                    disabled={!responsiveEnabled}
                     onClick={() => {
                       onQuickAdd(previewModel.id, true);
                       onOpenChange(false);
@@ -428,7 +426,7 @@ export function PresetTray({
           size="icon-sm"
           id="add-device"
           aria-label="선택한 기기 화면 추가"
-          disabled={!responsiveEnabled || itemCount >= maxPanes}
+          disabled={!responsiveEnabled || !currentModel}
           onClick={onAddDevice}
           className="text-brand-ink"
         >
@@ -443,7 +441,7 @@ export function PresetTray({
           size="icon-sm"
           id="add-pair"
           aria-label="폴더블 접힘·펼침 화면 함께 추가"
-          disabled={!responsiveEnabled || itemCount >= maxPanes - 1 || !currentModel?.open}
+          disabled={!responsiveEnabled || !currentModel?.open}
           onClick={onAddPair}
           className="text-brand-ink"
         >
@@ -538,7 +536,7 @@ export function PresetTray({
 
       <div className="tray-meta ml-auto flex min-w-0 items-center gap-2 text-muted-foreground">
         <span id="pane-count" className="shrink-0 text-[12.5px] font-medium tabular-nums">
-          {responsiveEnabled ? `${itemCount} / ${maxPanes} 화면` : '계정 화면 2개'}
+          {responsiveEnabled ? `${itemCount}개 화면` : '계정 화면 2개'}
         </span>
         <Badge id="engine" variant="secondary" className="font-mono text-xs tabular-nums">
           Chromium {chromium}

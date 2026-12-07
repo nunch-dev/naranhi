@@ -792,7 +792,6 @@ export function App() {
         presetOpen={presetOpen}
         responsiveEnabled={mode === 'responsive'}
         itemCount={items.length}
-        maxPanes={paneState?.maxPanes ?? 8}
         chromium={paneState?.chromium ?? ''}
         fitMode={fitMode}
         onSelectPreset={setSelectedPresetId}
@@ -894,7 +893,6 @@ export function App() {
         open={optionsOpen}
         mode={mode}
         itemCount={items.length}
-        maxPanes={paneState?.maxPanes ?? 8}
         chromium={paneState?.chromium ?? ''}
         settings={settings}
         presets={presets}

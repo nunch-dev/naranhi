@@ -31,7 +31,6 @@ export function OptionsPage({
   open,
   mode,
   itemCount,
-  maxPanes,
   chromium,
   settings,
   presets,
@@ -46,7 +45,6 @@ export function OptionsPage({
   open: boolean;
   mode: 'responsive' | 'sessions';
   itemCount: number;
-  maxPanes: number;
   chromium: string;
   settings: AppSettings;
   presets: Preset[];
@@ -373,7 +371,7 @@ export function OptionsPage({
             <Card>
               <CardHeader>
                 <CardTitle>기본 반응형 프레임 구성</CardTitle>
-                <CardDescription>앱을 실행할 때 기본으로 열리는 반응형 기기 조합(1~8개)을 수정합니다.</CardDescription>
+                <CardDescription>앱을 실행할 때 기본으로 열리는 반응형 기기 조합을 수정합니다.</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3.5">
                 <Separator />
@@ -397,10 +395,6 @@ export function OptionsPage({
                       variant="outline"
                       id="default-frame-add-btn"
                       onClick={() => {
-                        if (settings.defaultDevices.length >= maxPanes) {
-                          onFeedback(`기본 프레임은 최대 ${maxPanes}개까지 설정할 수 있어요.`, true);
-                          return;
-                        }
                         const next = [...settings.defaultDevices, { id: addChoiceId, posture: 'closed' as const }];
                         void onCommand('defaults-update', next).then(() => onFeedback('기본 프레임에 기기를 추가했어요.'));
                       }}
@@ -672,7 +666,7 @@ export function OptionsPage({
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
                     <span className="text-xs text-muted-foreground">현재 작업 공간</span>
                     <strong id="options-summary" className="font-mono text-[13.5px] font-semibold tabular-nums">
-                      {mode === 'responsive' ? `반응형 보기 · ${itemCount} / ${maxPanes} 화면` : `계정 비교 · ${itemCount}개 프로필`}
+                      {mode === 'responsive' ? `반응형 보기 · ${itemCount}개 화면` : `계정 비교 · ${itemCount}개 프로필`}
                     </strong>
                   </div>
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">

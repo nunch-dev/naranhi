@@ -19,7 +19,7 @@ import { verifyConsole } from './verify-console.ts';
 import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { verifySyncToggles } from './verify-sync-toggles.ts';
 import { loadSettings, saveSettings } from './settings.ts';
-import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
+import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
 import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
 import type { AppSettings } from '../shared/settings.ts';
@@ -206,7 +206,7 @@ function state() {
     mode, url, settings,
     actionEnabled: Boolean(actionSync && Object.values(settings.syncActions).some(Boolean)),
     actionAddress: actionSync && reference && !reference.contents.isDestroyed() && followableActionURL(reference.contents.getURL(), actionSync.origin),
-    chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
+    chromium: process.versions.chrome,
     presets: allDevicePresets(settings.customPresets).map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open, fold: p.fold })),
     items: active.map(p => {
       const preset = findDevice(p.device?.id, settings.customPresets);
@@ -694,10 +694,11 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (mode !== 'responsive' || !payload || typeof payload !== 'object') return;
     const value = payload as { viewport?: unknown; frames?: unknown; dragging?: unknown };
     const viewport = frameRect(value.viewport);
-    if (!viewport || !Array.isArray(value.frames) || value.frames.length > maxResponsivePanes) return;
+    if (!viewport || !Array.isArray(value.frames) || value.frames.length > active.length) return;
+    const activeIds = new Set(active.map(p => p.id));
     const frames = new Map<string, FrameRect>();
     for (const entry of value.frames) {
-      if (!entry || typeof entry.id !== 'string' || !active.some(p => p.id === entry.id)) continue;
+      if (!entry || !activeIds.has(entry.id)) continue;
       const rect = frameRect(entry.rect);
       if (rect) frames.set(entry.id, rect);
     }
@@ -726,8 +727,8 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (payload !== 'sessions' && payload !== 'responsive') return;
     if (mode !== payload) { actionSync = undefined; mode = payload; rebuild(); }
   } else if (action === 'device-add' && mode === 'responsive') {
-    const choices = deviceChoices(payload, data === true, maxResponsivePanes - active.length, settings.customPresets);
-    if (!choices.length) throw new Error('프리셋을 확인해 주세요. 반응형 화면은 최대 8개까지 추가할 수 있어요.');
+    const choices = deviceChoices(payload, data === true, settings.customPresets);
+    if (!choices.length) throw new Error('선택한 기기와 접힘·펼침 지원 여부를 확인해 주세요.');
     for (const device of choices) {
       const choice: Selection = { id: randomUUID(), profile: 'shared', device };
       const pane = make(choice);
@@ -964,7 +965,9 @@ async function verifyDesktop() {
     await click('#add-device');
     await waitUntil(() => active.length === count, 'Preset must add one pane');
   }
-  await waitUntil(() => active.every(p => p.appliedMetrics), 'All eight documents must initialize');
+  await select('surface-duo');
+  await click('#add-pair');
+  await waitUntil(() => active.length === 10 && active.every(p => p.appliedMetrics), 'A fold pair beyond eight must initialize both live pages');
   const selectedWidths = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('innerWidth')));
   assert.deepEqual(selectedWidths, active.map(p => deviceScreen(findDevice(p.device!.id, settings.customPresets)!, p.device!.posture).width));
   const foldPane = active[3];
@@ -997,25 +1000,25 @@ async function verifyDesktop() {
     null,
     'Non-foldable pane must not display fold guide overlay'
   );
-  assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), true);
+  assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), false);
   const leaderBeforeJump = actionSync?.leader;
-  const lastFrame = active[7];
+  const lastFrame = active[9];
   await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker = 1');
   await click(`[data-frame-jump="${lastFrame.id}"]`);
   await waitUntil(() => lastFrame.view.getVisible(), 'Shortcut must reveal the offscreen live preview');
   assert.equal(actionSync?.leader, leaderBeforeJump, 'Jumping to a frame must not switch the sync leader');
   assert.equal(await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker'), 1);
-  const lastMore = '#panes article:nth-child(8) [data-action="more"]';
+  const lastMore = '#panes article:nth-child(10) [data-action="more"]';
   await click(lastMore);
   await ui.webContents.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   assert.equal(await ui.webContents.executeJavaScript(`document.activeElement === document.querySelector(${JSON.stringify(lastMore)})`), true);
   await click(lastMore);
-  await click('#panes article:nth-child(8) [data-action="device-remove"]');
-  await waitUntil(() => active.length === 7, 'Removing a pane must release its view');
+  await click('#panes article:nth-child(10) [data-action="device-remove"]');
+  await waitUntil(() => active.length === 9, 'Removing a pane must release its view');
   await click(`[data-frame-jump="${active[0].id}"]`);
   assert.equal(await ui.webContents.executeJavaScript(
     '(() => {const c=document.querySelector("#canvas"); return c.scrollWidth > c.clientWidth && getComputedStyle(c).overflowY === "hidden";})()'
-  ), true, 'Seven panes must scroll horizontally only');
+  ), true, 'Nine panes must scroll horizontally only');
   await ui.webContents.executeJavaScript('document.querySelector("#canvas").scrollLeft = 120');
   await waitUntil(() => active[0].view.getVisible() && active[0].view.getBounds().x < 0 && active[0].clip.getBounds().x >= 0,
     'Partially scrolled frame must stay visible inside its clipping container');

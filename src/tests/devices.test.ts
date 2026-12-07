@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceChoices, deviceFoldGuide, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
+import { deviceChoices, deviceFoldGuide, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices } from '../shared/devices.ts';
 
 test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo and unique IDs', () => {
   for (const id of ['galaxy-fold', 'z-fold2', 'z-fold3', 'z-fold4', 'z-fold5', 'z-fold6', 'z-fold7', 'z-fold8', 'z-fold8-ultra', 'z-flip6', 'z-flip7', 'iphone-duo']) {
@@ -13,7 +13,6 @@ test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo 
   }
   assert.equal(new Set(devicePresets.map(p => p.id)).size, devicePresets.length);
   assert.deepEqual(initialDevices.map(p => p.id), ['small', 'medium', 'large']);
-  assert.equal(maxResponsivePanes, 8);
 });
 
 test('filterDevicePresets supports Korean aliases, English terms, dimensions, and category filtering', () => {
@@ -33,15 +32,24 @@ test('filterDevicePresets supports Korean aliases, English terms, dimensions, an
   assert.ok(byWidth.length > 0 && byWidth.every(d => d.group === 'Galaxy / Android'));
 });
 
-test('fold pairs are atomic and addition never exceeds the remaining slots', () => {
-  assert.deepEqual(deviceChoices('iphone-duo', true, 2), [
+test('fold pair requests return both postures or no choices', () => {
+  assert.deepEqual(deviceChoices('iphone-duo', true), [
     { id: 'iphone-duo', posture: 'closed' }, { id: 'iphone-duo', posture: 'open' }
   ]);
-  assert.deepEqual(deviceChoices('iphone-duo', true, 1), []);
-  assert.deepEqual(deviceChoices('small', true, 2), []);
-  assert.deepEqual(deviceChoices('small', false, 0), []);
-  assert.deepEqual(deviceChoices('missing', false, 2), []);
-  assert.deepEqual(deviceChoices('small', false, 1), [{ id: 'small', posture: 'closed' }]);
+  assert.deepEqual(deviceChoices('galaxy-a35', true), []);
+  assert.deepEqual(deviceChoices('missing', true), []);
+  assert.deepEqual(deviceChoices('galaxy-a35', false), [{ id: 'galaxy-a35', posture: 'closed' }]);
+});
+
+test('fold pair requests work for custom presets passed as the third argument', () => {
+  const customFold = {
+    id: 'custom-pocket-fold', name: 'Pocket Fold', group: '사용자 정의', mobile: true,
+    closed: { width: 360, height: 800, dpr: 2 },
+    open: { width: 720, height: 800, dpr: 2 },
+  };
+  assert.deepEqual(deviceChoices(customFold.id, true, [customFold]), [
+    { id: customFold.id, posture: 'closed' }, { id: customFold.id, posture: 'open' },
+  ]);
 });
 
 test('mobile and folded screens rotate CSS dimensions, not DPR or desktop presets', () => {
