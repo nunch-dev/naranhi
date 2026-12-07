@@ -23,7 +23,7 @@ export async function startDemo(): Promise<{url: string; close(): void; posts():
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
       'content-security-policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'"
     }).end(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pane Workbench Demo</title><style>
+<title>나란히 데모</title><style>
 *{box-sizing:border-box}body{font:16px system-ui;background:#f1f5f9;color:#172334;margin:0;padding:24px}
 main{max-width:42rem;margin:auto;background:white;border:1px solid #dbe4ef;border-radius:20px;padding:clamp(18px,4vw,36px)}
 small{color:#315495;font-weight:700}h1{font-size:clamp(24px,4vw,36px);margin:10px 0}

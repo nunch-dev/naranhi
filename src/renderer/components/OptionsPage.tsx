@@ -144,7 +144,7 @@ export function OptionsPage({
         <div className="flex min-w-0 flex-col gap-4">
           <header className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-[22px] font-bold tracking-tight">Pane Workbench 설정</h1>
+              <h1 className="text-[22px] font-bold tracking-tight">나란히 설정</h1>
               <p className="mt-1 text-[13.5px] text-muted-foreground">모든 변경 사항은 로컬 설정 파일에 자동 저장됩니다.</p>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">

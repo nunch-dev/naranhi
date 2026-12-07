@@ -1,5 +1,6 @@
 {
-  "name": "pane-workbench",
+  "name": "naranhi",
+  "productName": "나란히",
   "version": "0.1.0",
   "private": true,
   "description": "A local responsive preview and browser session workbench",

@@ -78,7 +78,7 @@ export function TopBar({
             <rect width="18" height="18" x="3" y="3" rx="3" />
             <path d="M10 3v18M10 12h11" />
           </svg>
-          <strong className="font-semibold">Pane Workbench</strong>
+          <strong className="font-semibold">나란히</strong>
         </div>
 
         <nav
@@ -103,7 +103,7 @@ export function TopBar({
               <span>반응형 보기</span>
             </Button>
           </StudioTooltip>
-          <StudioTooltip label="서로 다른 로그인 프로필로 Pane Workbench 비교" side="bottom">
+          <StudioTooltip label="서로 다른 로그인 프로필로 나란히 비교" side="bottom">
             <Button
               type="button"
               variant="ghost"

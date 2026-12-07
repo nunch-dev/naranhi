@@ -26,7 +26,10 @@ import type { AppSettings } from '../shared/settings.ts';
 import { actionRecipients, actionPage, sameActionPage, parsePaneAction, paneActionSyncKind, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, recentlyReplayed, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
 
 const verify = process.argv.includes('--verify-desktop');
-if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
+// Keep existing settings and browser profiles when the product name changes.
+const dataPath = verify ? join(app.getPath('temp'), 'naranhi-qa-' + randomUUID()) : join(app.getPath('appData'), 'pane-workbench');
+app.setPath('userData', dataPath);
+app.setPath('sessionData', dataPath);
 const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
@@ -814,7 +817,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
 function createWindow() {
   nativeTheme.themeSource = settings.theme;
   win = new BaseWindow({
-    width: 1360, height: 850, minWidth: 850, minHeight: 550, title: 'Pane Workbench',
+    width: 1360, height: 850, minWidth: 850, minHeight: 550, title: '나란히',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f3f5f9',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {})
   });
