@@ -1,5 +1,5 @@
 import { app, BaseWindow, dialog, ipcMain, Menu, nativeTheme, session, View, WebContentsView } from 'electron';
-import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
+import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -7,10 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { layout, paneGrid, partition, profiles, responsiveMetrics, safeNavigation, webURL } from '../shared/model.ts';
 import type { Mode, Profile } from '../shared/model.ts';
+import { consolePaneLabel } from '../shared/pane-label.ts';
 import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
 import { startDemo } from './demo.ts';
+import { createFrameConsole } from './frame-console.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
+import { verifyConsole } from './verify-console.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
@@ -24,14 +27,20 @@ const shellURL = new URL('../renderer/shell.html', import.meta.url);
 const preload = fileURLToPath(new URL('../preload/preload.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/action-preload.cjs', import.meta.url));
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Pane = { id: string; clip: View; view: WebContentsView; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; appliedFoldGuide?: string; rendererNavigation?: boolean };
+type Pane = { id: string; clip: View; view: WebContentsView; contents: WebContents; profile: Profile; error: string; ready: boolean; device?: DeviceChoice; appliedMetrics?: string; appliedFoldGuide?: string; rendererNavigation?: boolean };
 let win: BaseWindow, ui: WebContentsView;
 let overlayOpen = false;
+let consoleDockOpen = true;
 let settings: AppSettings = defaultSettings();
 let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
 let mode: Mode = 'responsive';
 let active: Pane[] = [];
 let url = '';
+const frameConsole = createFrameConsole<WebContents>(entries => {
+  if (ui && !ui.webContents.isDestroyed() && ui.webContents.getURL() === shellURL.href) {
+    ui.webContents.send('pane:console', entries);
+  }
+});
 // Responsive frames show one profile at several sizes. The leader is the frame
 // the user last touched; the others replay its actions and follow its address.
 type ActionSync = {
@@ -64,7 +73,19 @@ function make({ id, profile, device }: Selection): Pane {
   const clip = new View();
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
   clip.addChildView(view);
-  const p: Pane = { id, clip, view, profile, device, error: '', ready: false };
+  const contents = view.webContents;
+  const p: Pane = { id, clip, view, contents, profile, device, error: '', ready: false };
+  contents.on('console-message', ({ level, message }) => {
+    const index = active.indexOf(p);
+    if (index < 0) return;
+    const preset = findDevice(p.device?.id, settings.customPresets);
+    const label = consolePaneLabel(mode, index, {
+      profile: p.profile,
+      preset: preset && { name: preset.name, foldable: Boolean(preset.open), posture: p.device?.posture },
+    });
+    frameConsole.record(contents, { paneId: p.id, label, level, message });
+  });
+  contents.once('destroyed', () => frameConsole.purge(contents));
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === ',' && (process.platform === 'darwin' ? input.meta : input.control) && !input.alt && !input.shift) {
@@ -129,15 +150,15 @@ function make({ id, profile, device }: Selection): Pane {
   return p;
 }
 function readyWebPanes() {
-  return active.filter(p => p.ready && !p.view.webContents.isDestroyed() && !p.view.webContents.isCrashed());
+  return active.filter(p => p.ready && !p.contents.isDestroyed() && !p.contents.isCrashed());
 }
 function state() {
-  if (!ui || ui.webContents.isDestroyed()) return;
+  if (!win || win.isDestroyed() || !ui?.webContents) return;
   const reference = actionSync && active.find(p => p.id === actionSync?.leader);
   ui.webContents.send('pane:state', {
     mode, url, settings,
     actionEnabled: Boolean(actionSync),
-    actionAddress: actionSync && reference && followableActionURL(reference.view.webContents.getURL(), actionSync.origin),
+    actionAddress: actionSync && reference && !reference.contents.isDestroyed() && followableActionURL(reference.contents.getURL(), actionSync.origin),
     chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
     presets: allDevicePresets(settings.customPresets).map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open, fold: p.fold })),
     items: active.map(p => {
@@ -147,7 +168,7 @@ function state() {
       const navigation = actionSync && reference && frameNavigation(actionSync, p, reference);
       return {
         id: p.id, profile: p.profile, navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
-        status: p.error || (p.view.webContents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
+        status: p.error || (p.contents.isDestroyed() ? '화면이 종료됐어요.' : p.contents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
         preset: preset && { name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture, screen, foldGuide }
       };
     })
@@ -158,18 +179,20 @@ function syncWindowBackground() {
   win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#f3f5f9');
 }
 function bounds() {
+  if (win.isDestroyed()) return;
   const { width, height } = win.getContentBounds();
   ui.setBounds({ x: 0, y: 0, width, height });
+  const workHeight = height - (consoleDockOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight);
   if (overlayOpen) {
     active.forEach(p => { p.clip.setVisible(false); p.view.setVisible(false); });
     return;
   }
   if (mode === 'sessions') {
-    layout(width, height, active.length).forEach((rect, i) => {
+    layout(width, workHeight, active.length).forEach((rect, i) => {
       active[i].clip.setBounds(rect);
       active[i].view.setBounds({ x: 0, y: 0, width: rect.width, height: rect.height });
-      active[i].clip.setVisible(Boolean(url));
-      active[i].view.setVisible(Boolean(url));
+      active[i].clip.setVisible(Boolean(url) && !active[i].contents.isDestroyed());
+      active[i].view.setVisible(Boolean(url) && !active[i].contents.isDestroyed());
     });
     return;
   }
@@ -181,12 +204,12 @@ function bounds() {
   const origin = scene.viewport;
   // Keep native contents out of the app toolbar and scrollbar.
   const x = Math.max(0, origin.x), y = Math.max(paneGrid.top, origin.y);
-  const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, height - y)) };
+  const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, workHeight - y)) };
   for (const p of active) {
     const rect = scene.frames.get(p.id);
     if (!rect) { p.clip.setVisible(false); p.view.setVisible(false); continue; }
     const visible = visibleFrameBounds(rect, area);
-    const show = Boolean(visible) && Boolean(url);
+    const show = Boolean(visible) && Boolean(url) && !p.contents.isDestroyed();
     p.clip.setVisible(show);
     p.view.setVisible(show);
     if (visible) {
@@ -194,7 +217,7 @@ function bounds() {
       p.view.setBounds({ x: visible.offsetX, y: visible.offsetY, width: rect.width, height: rect.height });
     }
     const preset = findDevice(p.device?.id, settings.customPresets);
-    const contents = p.view.webContents;
+    const contents = p.contents;
     // Do not call the native emulation method before a render widget exists.
     if (!preset || !p.device || contents.isDestroyed() || contents.isCrashed()) continue;
     const metrics = responsiveMetrics(p.ready, rect, deviceScreen(preset, p.device.posture, p.device.orientation), preset.mobile);
@@ -248,9 +271,10 @@ function mount(p: Pane) {
   win.contentView.addChildView(p.clip);
 }
 function closePane(p: Pane) {
+  frameConsole.purge(p.contents);
   win.contentView.removeChildView(p.clip);
   p.clip.removeChildView(p.view);
-  p.view.webContents.close();
+  if (!p.contents.isDestroyed()) p.contents.close();
 }
 function rebuild() {
   const old = active; active = [];
@@ -284,8 +308,8 @@ function scopedSender(e: IpcMainEvent, id: unknown, page: unknown) {
 }
 function frameNavigation(scope: ActionSync, pane: Pane, reference: Pane) {
   if (pane === reference) return;
-  const contents = pane.view.webContents;
-  const leader = reference.view.webContents;
+  const contents = pane.contents;
+  const leader = reference.contents;
   if (contents.isDestroyed() || contents.isCrashed() || leader.isDestroyed() || leader.isCrashed()) return;
   return { origin: scope.origin, current: contents.getURL(), reference: leader.getURL(),
     loading: contents.isLoadingMainFrame() || leader.isLoadingMainFrame() };
@@ -417,6 +441,15 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || e.senderFrame?.url !== shellURL.href) {
     throw new Error('Untrusted request');
   }
+  if (action === 'console-snapshot') return frameConsole.snapshot();
+  if (action === 'console-clear') return frameConsole.clear();
+  if (action === 'console-inspect') {
+    if (typeof payload !== 'number' || !Number.isSafeInteger(payload)) return;
+    const contents = frameConsole.sourceFor(payload);
+    const pane = active.find(p => p.contents === contents);
+    if (pane) contents?.openDevTools({ mode: 'detach' });
+    return;
+  }
   if (action === 'theme') {
     if (payload !== 'system' && payload !== 'light' && payload !== 'dark') return;
     settings = { ...settings, theme: payload };
@@ -514,6 +547,11 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
   }
   if (action === 'overlay') {
     overlayOpen = payload === true;
+    bounds();
+    return;
+  }
+  if (action === 'console-dock' && typeof payload === 'boolean') {
+    consoleDockOpen = payload;
     bounds();
     return;
   }
@@ -635,9 +673,11 @@ function createWindow() {
   win.on('resize', bounds);
   win.on('closed', () => {
     nativeTheme.off('updated', syncWindowBackground);
-    active.forEach(p => p.view.webContents.close());
+    const closing = active;
     active = [];
-    ui.webContents.close();
+    frameConsole.clear();
+    closing.forEach(p => { if (!p.contents.isDestroyed()) p.contents.close(); });
+    ui.webContents?.close();
     app.quit();
   });
   rebuild();
@@ -647,6 +687,17 @@ function createWindow() {
 async function verifyDesktop() {
   if (!demo) throw new Error('Demo missing');
   if (ui.webContents.isLoading()) await new Promise<void>(resolve => ui.webContents.once('did-finish-load', () => resolve()));
+  // The shell document can finish before React has committed its first toolbar.
+  await ui.webContents.executeJavaScript(`new Promise(resolve => {
+    const ready = () => document.querySelector('#console-toggle') && document.querySelector('[data-mode="responsive"]');
+    if (ready()) return resolve(true);
+    const observer = new MutationObserver(() => {
+      if (ready()) { observer.disconnect(); resolve(true); }
+    });
+    observer.observe(document.body, {childList:true, subtree:true});
+  })`);
+  assert.equal(await ui.webContents.executeJavaScript(`document.querySelector('#console-toggle').getAttribute('aria-expanded')`), 'true');
+  await ui.webContents.executeJavaScript(`document.querySelector('#console-toggle').click()`);
   const choose = async (tab: Mode) => {
     await ui.webContents.executeJavaScript(
       'document.querySelector("[data-mode=' + tab + ']").click()'
@@ -680,7 +731,9 @@ async function verifyDesktop() {
   for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(active.every(p => p.appliedMetrics), 'All loaded responsive panes must apply their metrics');
   for (const size of [1320, 990]) {
-    win.setSize(size, 750); bounds();
+    // Leave enough height above the persistent console bar for the tablet's
+    // scale to start above its 360px minimum in the subsequent resize test.
+    win.setSize(size, 850); bounds();
     const measured = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('({width: innerWidth, compact: matchMedia("(max-width: 767px)").matches})')));
     assert.deepEqual(measured.map(p => p.width), [360, 768, 1440]);
     assert.deepEqual(measured.map(p => p.compact), [true, false, false]);
@@ -768,11 +821,16 @@ async function verifyDesktop() {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.deepEqual(foldGuideInfo, { axis: 'vertical', count: '1' }, 'Unfolded device must show live vertical fold guide line');
-  assert.equal(
-    await ui.webContents.executeJavaScript('Boolean(document.querySelector("#panes article:nth-child(4) .frame-preview .fold-guide-overlay[data-fold-axis=\\"vertical\\"]"))'),
-    true,
-    'Unfolded card preview must render fold guide overlay'
-  );
+  // The live page and the React card receive the posture change independently.
+  // A guide in the page does not mean the shell has committed its overlay yet.
+  const guideSelector = `#panes article[data-pane="${foldPane.id}"] .frame-preview .fold-guide-overlay[data-fold-axis="vertical"]`;
+  const cardHasGuide = () => ui.webContents.executeJavaScript(`Boolean(document.querySelector(${JSON.stringify(guideSelector)}))`);
+  let guideRendered = await cardHasGuide();
+  for (let i = 0; i < 60 && !guideRendered; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    guideRendered = await cardHasGuide();
+  }
+  assert.equal(guideRendered, true, 'Unfolded card preview must render fold guide overlay');
   assert.equal(
     await active[0].view.webContents.executeJavaScript('document.querySelector("[data-pane-workbench-fold-guide]")'),
     null,
@@ -884,7 +942,27 @@ async function verifyDesktop() {
   assert.equal(await post(follower), 'sent', 'A follower\'s own request must not be blocked');
   scope.replayedAt.set(follower.id, Date.now());
   assert.equal(await post(follower), 'blocked', 'A replayed change must not reach the server twice');
-  console.log('Desktop verification passed: live panes, horizontal scrolling, fixed-ratio resizing, rotation, reordering and responsive sync');
+  const openFold = active.find(p => p !== foldPane && p.device?.id === 'z-fold8');
+  assert.ok(openFold);
+  await click(`#panes article[data-pane="${foldPane.id}"] [data-action="posture"]`);
+  await waitUntil(() => foldPane.device?.posture === 'closed', 'Fixture needs one folded and one unfolded pane');
+  win.setSize(850, 550);
+  bounds();
+  await verifyConsole(ui.webContents, foldPane, openFold);
+  const dockTop = () => ui.webContents.executeJavaScript('document.querySelector("#console-panel").getBoundingClientRect().top');
+  const fitsAbove = (y: number) => active.every(p => {
+    const rect = p.clip.getBounds();
+    return !p.clip.getVisible() || rect.y + rect.height <= y;
+  });
+  assert.ok(fitsAbove(await dockTop()), 'Responsive frames must not cover the console');
+  await choose('sessions');
+  await waitUntil(() => active.every(p => p.ready), 'Account frames must load with console open');
+  const panelTop = await dockTop();
+  assert.ok(panelTop > paneGrid.top && fitsAbove(panelTop), 'Account frames must not cover the console');
+  await click('#console-toggle');
+  await waitUntil(() => !consoleDockOpen && !fitsAbove(panelTop), 'Closing the console restores account preview height');
+  assert.ok(fitsAbove(await dockTop()), 'Account frames must also leave the collapsed console header clickable');
+  console.log('Desktop verification passed: live panes, resize, sync and unified console');
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { demo?.close(); });

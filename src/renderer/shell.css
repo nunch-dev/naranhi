@@ -252,7 +252,7 @@
 /* Studio Dot-Grid Canvas & Panes */
 #canvas {
   position: absolute;
-  inset: calc(var(--topbar-height) + var(--tray-height)) 0 16px;
+  inset: calc(var(--topbar-height) + var(--tray-height)) 0 calc(16px + var(--console-dock-offset, 0px));
   overflow: hidden;
   background-color: var(--canvas);
   background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
@@ -469,13 +469,155 @@
 
 #options-page {
   position: fixed;
-  inset: var(--topbar-height) 0 0 0;
+  inset: var(--topbar-height) 0 var(--console-dock-offset, 0px);
   z-index: 30;
   overflow-y: auto;
   background-color: var(--canvas);
   background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+
+#console-panel {
+  position: fixed;
+  inset: auto 0 0;
+  height: max(32px, var(--console-dock-offset, 32px));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  font-size: 12px;
+}
+.console-header {
+  display: flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 8px 12px;
+  border-top: 1px solid var(--stroke-strong);
+  border-bottom: 1px solid var(--stroke);
+  background: var(--chrome);
+}
+.console-header h2 { align-self: stretch; margin: 0 }
+#console-toggle {
+  position: relative;
+  height: 100%;
+  padding-inline: 8px;
+  font-weight: 600;
+  color: var(--text);
+}
+#console-toggle[aria-expanded="false"] svg { transform: rotate(-90deg) }
+#console-toggle[aria-expanded="true"]::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent-ink);
+  content: "";
+}
+#console-error-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#console-error-count[data-has-errors="true"] { color: var(--error) }
+#console-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.console-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--stroke);
+  background: var(--surface-2);
+}
+.console-toolbar select,
+.console-search {
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+}
+.console-toolbar select {
+  max-width: min(180px, 30%);
+  min-width: 0;
+  padding-inline: 6px;
+  text-overflow: ellipsis;
+}
+.console-search {
+  display: flex;
+  flex: 1 1 88px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 6px;
+}
+.console-search > svg { flex: none; color: var(--muted) }
+#console-search { width: 100%; min-width: 0; height: 100%; outline: none }
+#console-search::placeholder { color: var(--muted) }
+#console-panel :is(button, select):focus-visible,
+.console-search:has(input:focus-visible),
+.console-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.console-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--stroke-strong) transparent;
+  scrollbar-width: thin;
+}
+.console-empty { padding: 10px 12px; color: var(--muted) }
+.console-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) minmax(0, max-content);
+  align-items: start;
+  gap: 8px;
+  padding-inline: 12px 8px;
+  border-bottom: 1px solid var(--stroke);
+}
+.console-row[data-level="error"] { background: var(--error-soft) }
+.console-row[data-level="warning"] {
+  --console-warning: light-dark(#815300, #facc75);
+  background: color-mix(in srgb, var(--console-warning) 10%, var(--surface));
+}
+.console-level {
+  display: grid;
+  height: 24px;
+  place-items: center;
+  color: var(--muted);
+  font: 600 13px var(--mono);
+}
+.console-level svg { width: 13px; height: 13px }
+.console-row[data-level="error"] .console-level { color: var(--error) }
+.console-row[data-level="warning"] .console-level { color: var(--console-warning) }
+.console-message {
+  padding-block: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/16px var(--mono);
+  user-select: text;
+}
+.console-source {
+  height: 24px;
+  max-width: min(180px, 30vw);
+  min-width: 24px;
+  padding-inline: 5px;
+  color: var(--accent-ink);
+  font: 11px/16px var(--mono);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.console-source > span { overflow: hidden; text-overflow: ellipsis }
 
 /* Custom thin scrollbars */
 #canvas::-webkit-scrollbar, #preset-list::-webkit-scrollbar, #options-page::-webkit-scrollbar { width: 8px; height: 8px }

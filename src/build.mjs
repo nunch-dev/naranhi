@@ -17,8 +17,8 @@ const write = (path, content) => writeFile(new URL(path, output), content);
 await Promise.all(['main', 'shared', 'renderer', 'preload'].map(dir =>
   mkdir(new URL(dir + '/', output), { recursive: true })
 ));
-for (const file of ['main/main', 'main/demo', 'main/frame-order', 'main/settings', 'shared/model', 'shared/devices', 'shared/frames',
-  'shared/actions', 'shared/settings', 'shared/grid-layout']) {
+for (const file of ['main/main', 'main/demo', 'main/frame-console', 'main/frame-order', 'main/settings', 'shared/model', 'shared/devices', 'shared/frames',
+  'shared/actions', 'shared/settings', 'shared/grid-layout', 'shared/pane-label', 'main/verify-console']) {
   const compiled = stripTypeScriptTypes(await read(file + '.ts'))
     .replace(/from '(\.\.?\/[\w/-]+)\.ts'/g, "from '$1.js'");
   await write(file + '.js', compiled);

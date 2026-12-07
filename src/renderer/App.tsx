@@ -14,6 +14,7 @@ import type { StripItem, StripPlacement } from '../shared/grid-layout.ts';
 import { paneGrid } from '../shared/model.ts';
 import type { AppSettings, PaneItem, PaneState, ThemePreference } from './types.ts';
 import { TopBar } from './components/TopBar.tsx';
+import { ConsolePanel, useConsoleFeed } from './components/ConsolePanel.tsx';
 import { PresetTray } from './components/PresetTray.tsx';
 import { PaneCard } from './components/PaneCard.tsx';
 import { OptionsPage } from './components/OptionsPage.tsx';
@@ -61,6 +62,9 @@ export function App() {
   const [selectedPresetId, setSelectedPresetId] = React.useState('');
   const [presetOpen, setPresetOpen] = React.useState(false);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
+  const [consoleOpen, setConsoleOpen] = React.useState(true);
+  const overlayOpen = optionsOpen || presetOpen;
+  const consoleFeed = useConsoleFeed();
   const [optionsFeedback, setOptionsFeedback] = React.useState('');
   const [systemLight, setSystemLight] = React.useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
   const [scales, setScales] = React.useState<Map<string, number>>(() => new Map());
@@ -266,11 +270,23 @@ export function App() {
         setPresetOpen(false);
         presetOpenRef.current = false;
       }
-      void window.pane.command('overlay', open).catch(() => {});
-      if (!open) syncFrames();
     },
-    [syncFrames]
+    []
   );
+
+  React.useLayoutEffect(() => {
+    void command('overlay', overlayOpen);
+    syncFrames();
+  }, [command, overlayOpen, syncFrames]);
+
+  React.useLayoutEffect(() => {
+    void command('console-dock', consoleOpen);
+  }, [command, consoleOpen]);
+
+  const setConsoleDock = (open: boolean) => {
+    setConsoleOpen(open);
+    if (!open) document.getElementById('console-toggle')?.focus();
+  };
 
   React.useEffect(() => {
     openOptionsListener = () => setOptions(!optionsOpenRef.current);
@@ -395,7 +411,7 @@ export function App() {
       if (card) card.style.transform = `translate3d(${sd.floatX}px, 0, 0)`;
     }
     syncFrames();
-  }, [computedFrames, paneState?.mode, paneState?.items, syncFrames]);
+  }, [computedFrames, paneState?.mode, paneState?.items, consoleOpen, syncFrames]);
 
   const displayedScale = (id: string, screen: FrameSize) => {
     const idx = paneState?.items.findIndex(i => i.id === id) ?? -1;
@@ -721,8 +737,11 @@ export function App() {
   const presets = paneState?.presets ?? [];
   const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);
   const rows = Math.ceil(items.length / Math.max(1, cols));
+  const dockStyle: React.CSSProperties & { '--console-dock-offset': string } = {
+    '--console-dock-offset': `${consoleOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight}px`,
+  };
 
-  return (
+  const shell = (
     <TooltipProvider delayDuration={180} skipDelayDuration={120}>
       <TopBar
         mode={mode}
@@ -758,7 +777,6 @@ export function App() {
         onOpenChange={open => {
           setPresetOpen(open);
           presetOpenRef.current = open;
-          syncFrames();
         }}
         onAddDevice={() => void command('device-add', selectedPresetId, false)}
         onAddPair={() => void command('device-add', selectedPresetId, true)}
@@ -875,6 +893,17 @@ export function App() {
         }}
         onFeedback={showOptionsFeedback}
       />
+
+      <ConsolePanel
+        open={consoleOpen}
+        feed={consoleFeed}
+        mode={mode}
+        panes={items}
+        onToggle={() => setConsoleDock(!consoleOpen)}
+        onInspect={id => void command('console-inspect', id)}
+        onClear={() => void command('console-clear')}
+      />
     </TooltipProvider>
   );
+  return <div style={dockStyle}>{shell}</div>;
 }

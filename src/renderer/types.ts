@@ -48,6 +48,14 @@ export type PaneItem = {
   };
 };
 
+export type ConsoleEntry = {
+  readonly id: number;
+  readonly paneId: string;
+  readonly label: string;
+  readonly level: 'error' | 'warning' | 'info' | 'debug';
+  readonly message: string;
+};
+
 export type PaneState = {
   mode: 'sessions' | 'responsive';
   url: string;
@@ -65,6 +73,7 @@ declare global {
     pane: {
       command(action: string, arg?: unknown, extra?: unknown): Promise<unknown>;
       subscribe(handler: (state: PaneState) => void): void;
+      onConsole(handler: (entries: ConsoleEntry[]) => void): () => void;
       onOpenOptions(handler: () => void): void;
     };
   }
