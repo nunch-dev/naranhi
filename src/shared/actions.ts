@@ -147,3 +147,4 @@ export function parsePaneScroll(raw: unknown): PaneScroll | undefined {
   return { x, y, target: { tag, kind, key } };
 }
 import type { SyncKind } from './settings.ts';
+
