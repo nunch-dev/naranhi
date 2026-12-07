@@ -8,11 +8,32 @@ test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo 
     assert.ok(device?.open, id);
     assert.ok(deviceScreen(device, 'open').width > deviceScreen(device, 'closed').width);
   }
-  for (const id of ['galaxy-s23', 'galaxy-s24', 'galaxy-s24-plus', 'galaxy-s24-ultra', 'galaxy-s25', 'galaxy-s25-plus', 'galaxy-s25-ultra', 'galaxy-s25-edge', 'galaxy-a55', 'galaxy-a35', 'galaxy-tab-s9', 'galaxy-tab-s10-plus', 'galaxy-tab-s10-ultra', 'pixel-9', 'pixel-9-pro-xl', 'android-compact', 'android-large']) {
+  for (const id of ['galaxy-s23', 'galaxy-s24', 'galaxy-s24-plus', 'galaxy-s24-ultra', 'galaxy-s25', 'galaxy-s25-plus', 'galaxy-s25-ultra', 'galaxy-s25-edge', 'galaxy-a55', 'galaxy-a35', 'galaxy-tab-s9', 'galaxy-tab-s10-plus', 'galaxy-tab-s10-ultra', 'pixel-9', 'pixel-9-pro-xl']) {
     assert.ok(findDevice(id), id);
   }
   assert.equal(new Set(devicePresets.map(p => p.id)).size, devicePresets.length);
-  assert.deepEqual(initialDevices.map(p => p.id), ['small', 'medium', 'large']);
+});
+
+test('fresh layouts start with Galaxy, iPhone, iPad and MacBook; desktop is opt-in', () => {
+  const workspaces = initialDevices.map(choice => {
+    const device = findDevice(choice.id);
+    assert.ok(device, choice.id);
+    return { id: device.id, mobile: device.mobile, ...deviceScreen(device, choice.posture) };
+  });
+  assert.deepEqual(workspaces, [
+    { id: 'galaxy-s25', mobile: true, width: 360, height: 780, dpr: 3 },
+    { id: 'iphone-17', mobile: true, width: 402, height: 874, dpr: 3 },
+    { id: 'ipad-11', mobile: true, width: 834, height: 1210, dpr: 2 },
+    { id: 'macbook-air-m1', mobile: false, width: 1440, height: 900, dpr: 2 },
+  ]);
+  assert.deepEqual(deviceChoices('imac-24-m4', false), [{ id: 'imac-24-m4', posture: 'closed' }]);
+});
+
+test('legacy generic IDs are not available for direct lookup or addition', () => {
+  for (const id of ['small', 'medium', 'large', 'laptop', 'wide', 'android-compact', 'android-large']) {
+    assert.equal(findDevice(id), undefined, id);
+    assert.deepEqual(deviceChoices(id, false), [], id);
+  }
 });
 
 test('filterDevicePresets supports Korean aliases, English terms, dimensions, and category filtering', () => {
@@ -56,7 +77,8 @@ test('mobile and folded screens rotate CSS dimensions, not DPR or desktop preset
   const phone = findDevice('iphone-duo')!;
   assert.deepEqual(deviceScreen(phone, 'closed', 'landscape'), { width: 678, height: 466, dpr: 3 });
   assert.deepEqual(deviceScreen(phone, 'open', 'portrait'), { width: 626, height: 890, dpr: 3 });
-  const desktop = findDevice('large')!;
+  const desktop = findDevice('macbook-air-m1');
+  assert.ok(desktop);
   assert.deepEqual(deviceScreen(desktop, 'closed', 'portrait'), desktop.closed);
 });
 
@@ -77,7 +99,8 @@ test('deviceFoldGuide computes crease positions, hinges, and rotation axes for o
   const duo = findDevice('surface-duo')!;
   assert.deepEqual(deviceFoldGuide(duo, 'open'), { axis: 'vertical', positions: [0.5], hingeWidth: 34 });
 
-  const nonFoldable = findDevice('small')!;
+  const nonFoldable = findDevice('galaxy-a35');
+  assert.ok(nonFoldable);
   assert.equal(deviceFoldGuide(nonFoldable, 'open'), undefined);
 
   const customVerticalFold = {

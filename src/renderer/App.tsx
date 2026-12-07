@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { initialDevices } from '../shared/devices.ts';
 import {
   defaultFrameScale,
   dragFrameScale,
@@ -39,7 +40,7 @@ const defaultAppSettings: AppSettings = {
   syncActions: { scroll: true, click: true, input: true, navigation: true },
   defaultMode: 'responsive',
   defaultUrl: '',
-  defaultDevices: [],
+  defaultDevices: [...initialDevices],
   customPresets: [],
 };
 
@@ -178,7 +179,9 @@ export function App() {
       previousModeRef.current = next.mode;
 
       setSelectedPresetId(prev =>
-        next.presets.some(p => p.id === prev) ? prev : next.presets[0]?.id ?? ''
+        next.presets.some(p => p.id === prev)
+          ? prev
+          : next.presets.find(p => p.id === initialDevices[0]?.id)?.id ?? next.presets[0]?.id ?? ''
       );
 
       if (next.mode === 'responsive') {

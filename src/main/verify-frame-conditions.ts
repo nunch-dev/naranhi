@@ -28,8 +28,8 @@ export async function verifyFrameConditions(shell: WebContents, pages: WebConten
   await phone.executeJavaScript(`window.frameConditionsMarker = 'same document'`);
   await select(0, 'dark');
   await select(1, 'light');
-  await check(phone, `${dark} && innerWidth === 360 && innerHeight === 800`, 'Changing page color must preserve the phone preset');
-  await check(tablet, `!${dark} && innerWidth === 768`, 'Tablet must remain 768px and report light preference');
+  await check(phone, `${dark} && innerWidth === 360 && innerHeight === 780`, 'Changing page color must preserve the phone preset');
+  await check(tablet, `!${dark} && innerWidth === 834`, 'iPad must retain its preset width and report light preference');
   await check(shell, `document.querySelector('[data-page-scheme]').value === 'dark'`, 'Card must show the selected page color');
   assert.equal(await desktop.executeJavaScript(dark), defaultDark);
   assert.equal(await ui(`document.documentElement.dataset.theme`), shellTheme);

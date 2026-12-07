@@ -189,7 +189,7 @@ export function PresetTray({
           <span id="preset-current" className="min-w-0 flex-1 truncate font-semibold">
             {currentModel?.name ?? ''}
           </span>
-          <span className="preset-size font-mono text-xs text-muted-foreground tabular-nums">
+          <span className="preset-size max-w-[46%] truncate font-mono text-xs text-muted-foreground tabular-nums max-[980px]:hidden">
             {currentModel ? sizeText(currentModel) : ''}
           </span>
           <ChevronDown

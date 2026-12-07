@@ -16,7 +16,8 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
-import type { AppSettings, DeviceChoice, Preset, ScalePreset, ThemePreference } from '../types.ts';
+import { initialDevices } from '../../shared/devices.ts';
+import type { AppSettings, Preset, ScalePreset, ThemePreference } from '../types.ts';
 import { sizeText } from './DeviceMock.tsx';
 import { Button } from './ui/button.tsx';
 import { Input } from './ui/input.tsx';
@@ -58,7 +59,10 @@ export function OptionsPage({
 }) {
   const [tab, setTab] = React.useState('general');
   const [defaultUrlDraft, setDefaultUrlDraft] = React.useState(settings.defaultUrl);
-  const [addChoiceId, setAddChoiceId] = React.useState(presets[0]?.id ?? 'small');
+  const [selectedAddChoiceId, setAddChoiceId] = React.useState('');
+  const addChoice = presets.find(p => p.id === selectedAddChoiceId)
+    ?? presets.find(p => p.id === initialDevices[0]?.id)
+    ?? presets[0];
   const [foldableOpen, setFoldableOpen] = React.useState(false);
   const customFormRef = React.useRef<HTMLFormElement>(null);
   const cpNameRef = React.useRef<HTMLInputElement>(null);
@@ -72,12 +76,6 @@ export function OptionsPage({
   React.useEffect(() => {
     setDefaultUrlDraft(settings.defaultUrl);
   }, [settings.defaultUrl]);
-
-  React.useEffect(() => {
-    if (presets.length && !presets.some(p => p.id === addChoiceId)) {
-      setAddChoiceId(presets[0].id);
-    }
-  }, [presets, addChoiceId]);
 
   const handleCustomPresetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -380,7 +378,8 @@ export function OptionsPage({
                     <select
                       id="default-frame-add-select"
                       aria-label="추가할 기본 기기 선택"
-                      value={addChoiceId}
+                      value={addChoice?.id ?? ''}
+                      disabled={!addChoice}
                       onChange={e => setAddChoiceId(e.target.value)}
                       className="h-9 max-w-[230px] rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
@@ -394,8 +393,10 @@ export function OptionsPage({
                       type="button"
                       variant="outline"
                       id="default-frame-add-btn"
+                      disabled={!addChoice}
                       onClick={() => {
-                        const next = [...settings.defaultDevices, { id: addChoiceId, posture: 'closed' as const }];
+                        if (!addChoice) return;
+                        const next = [...settings.defaultDevices, { id: addChoice.id, posture: 'closed' as const }];
                         void onCommand('defaults-update', next).then(() => onFeedback('기본 프레임에 기기를 추가했어요.'));
                       }}
                     >
@@ -431,16 +432,11 @@ export function OptionsPage({
                       type="button"
                       variant="outline"
                       id="defaults-restore"
-                      onClick={() => {
-                        const initial: DeviceChoice[] = [
-                          { id: 'small', posture: 'closed' },
-                          { id: 'medium', posture: 'closed' },
-                          { id: 'large', posture: 'closed' },
-                        ];
-                        void onCommand('defaults-update', initial).then(() =>
-                          onFeedback('초기 기본 프레임(360·768·1440)으로 복원했어요.')
-                        );
-                      }}
+                      onClick={() =>
+                        void onCommand('defaults-update', initialDevices).then(() =>
+                          onFeedback('기본 프레임을 초기 구성으로 복원했어요.')
+                        )
+                      }
                     >
                       기본값 복원
                     </Button>

@@ -864,8 +864,22 @@ async function verifyDesktop() {
     for (let i = 0; i < 100 && mode !== tab; i++) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(mode, tab, 'Toolbar mode switch must reach the main process');
   };
+  const waitUntil = async (check: () => boolean | Promise<boolean>, label: string) => {
+    for (let i = 0; i < 160; i++) {
+      if (await check()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.fail(label);
+  };
+  const click = (selector: string) => ui.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const startupDevices = [
+    { id: 'galaxy-s25', width: 360, height: 780, dpr: 3 },
+    { id: 'iphone-17', width: 402, height: 874, dpr: 3 },
+    { id: 'ipad-11', width: 834, height: 1210, dpr: 2 },
+    { id: 'macbook-air-m1', width: 1440, height: 900, dpr: 2 },
+  ];
   await choose('responsive');
-  assert.equal(active.length, 3);
+  assert.deepEqual(active.map(p => p.device?.id), startupDevices.map(d => d.id), 'Startup must open the four default devices in order');
   assert.ok(active.every(p => !p.appliedMetrics), 'Blank panes must not try to emulate an uninitialized renderer');
   await choose('sessions');
   url = demo.url;
@@ -887,8 +901,24 @@ async function verifyDesktop() {
   assert.equal(await role(active[0]), '로그인 안 됨');
   assert.equal(await role(active[1]), '일반 직원');
   await choose('responsive');
-  for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
-  assert.ok(active.every(p => p.appliedMetrics), 'All loaded responsive panes must apply their metrics');
+  await waitUntil(() => active.every(p => p.appliedMetrics && !p.emulating && p.contents.getURL() === url && !p.contents.isLoadingMainFrame()),
+    'All startup devices must load the demo and apply their metrics');
+  const startupMetrics = await Promise.all(active.map(async p => ({
+    id: p.device?.id,
+    ...await p.contents.executeJavaScript('({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})'),
+  })));
+  assert.deepEqual(startupMetrics, startupDevices, 'Loaded startup pages must match their preset CSS viewports and DPRs');
+
+  // Keep the three-frame layout and sync fixtures after checking the four startup pages.
+  const iphone = active.find(p => p.device?.id === 'iphone-17');
+  assert.ok(iphone);
+  const iphoneCard = `#panes article[data-pane="${iphone.id}"]`;
+  const hasIphoneCard = () => ui.webContents.executeJavaScript(`Boolean(document.querySelector(${JSON.stringify(iphoneCard)}))`);
+  await waitUntil(hasIphoneCard, 'Shell must show the default iPhone card');
+  await click(`${iphoneCard} [data-action="more"]`);
+  await click(`${iphoneCard} [data-action="device-remove"]`);
+  await waitUntil(async () => !active.includes(iphone) && !(await hasIphoneCard()), 'Removing the iPhone must release its page and card');
+  assert.deepEqual(active.map(p => p.device?.id), ['galaxy-s25', 'ipad-11', 'macbook-air-m1']);
   await verifyFrameConditions(ui.webContents, active.map(p => p.contents));
   await verifySyncToggles(ui.webContents, active[0].contents, active[1].contents);
   await Promise.all(active.map(p => load(p, url)));
@@ -897,7 +927,7 @@ async function verifyDesktop() {
     // scale to start above its 360px minimum in the subsequent resize test.
     win.setSize(size, 850); bounds();
     const measured = await Promise.all(active.map(p => p.view.webContents.executeJavaScript('({width: innerWidth, compact: matchMedia("(max-width: 767px)").matches})')));
-    assert.deepEqual(measured.map(p => p.width), [360, 768, 1440]);
+    assert.deepEqual(measured.map(p => p.width), [360, 834, 1440]);
     assert.deepEqual(measured.map(p => p.compact), [true, false, false]);
   }
   await sign(active[0], 0);
@@ -908,11 +938,6 @@ async function verifyDesktop() {
   for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(active.every(p => p.appliedMetrics), 'Switching again must recreate usable responsive panes');
   // Use the app controls for the multi-device regression, not mocked Electron views.
-  const waitUntil = async (check: () => boolean, label: string) => {
-    for (let i = 0; i < 160 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 25));
-    assert.ok(check(), label);
-  };
-  const click = (selector: string) => ui.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const select = (preset: string) => ui.webContents.executeJavaScript(
     '(() => {document.querySelector("#preset").click(); document.getElementById("preset-option-" + ' + JSON.stringify(preset) + ').click();})()'
   );
@@ -926,10 +951,10 @@ async function verifyDesktop() {
     'A resize control must change the selected frame size');
   const resized = frameScene!.frames.get(active[1].id)!;
   const otherAfter = frameScene!.frames.get(active[0].id)!;
-  assert.ok(Math.abs(resized.height - resized.width * 1024 / 768) < 3, 'Tablet frame must retain the preset ratio');
+  assert.ok(Math.abs(resized.height - resized.width * 1210 / 834) < 3, 'Tablet frame must retain the preset ratio');
   assert.ok(resized.width >= 360, 'Resized frame must respect the 360px minimum width');
   assert.deepEqual([otherAfter.width, otherAfter.height], [otherBefore.width, otherBefore.height]);
-  assert.equal(await active[1].view.webContents.executeJavaScript('innerWidth'), 768, 'Scaling must not change the page breakpoint');
+  assert.equal(await active[1].view.webContents.executeJavaScript('innerWidth'), 834, 'Scaling must not change the page breakpoint');
   await click('#panes article:nth-child(2) [data-scale-action="fit"]');
   await waitUntil(() => (frameScene?.frames.get(active[1].id)?.height ?? 0) > resized.height,
     'Per-frame fit button must expand the frame to fit viewport height');
@@ -960,7 +985,7 @@ async function verifyDesktop() {
   await select('z-fold8');
   await click('#add-pair');
   await waitUntil(() => active.length === 5, 'Fold pair must add two independent panes');
-  for (const [id, count] of [['iphone-duo', 6], ['ipad-11', 7], ['wide', 8]] as const) {
+  for (const [id, count] of [['pixel-9', 6], ['ipad-11', 7], ['macbook-air-m1', 8]] as const) {
     await select(id);
     await click('#add-device');
     await waitUntil(() => active.length === count, 'Preset must add one pane');
@@ -1027,8 +1052,8 @@ async function verifyDesktop() {
   const portrait = active[0], neighbor = active[1];
   await click('#panes article:first-child [data-action="rotate"]');
   await waitUntil(() => portrait.device?.orientation === 'landscape', 'Mobile rotation must update orientation');
-  await waitUntil(() => !!portrait.appliedMetrics?.startsWith('800:360:'), 'Mobile rotation must swap CSS dimensions');
-  assert.equal(await portrait.view.webContents.executeJavaScript('innerWidth'), 800);
+  await waitUntil(() => !portrait.emulating && !!portrait.appliedMetrics?.startsWith('780:360:'), 'Mobile rotation must swap CSS dimensions');
+  assert.deepEqual(await portrait.view.webContents.executeJavaScript('[innerWidth, innerHeight]'), [780, 360]);
   await click('#panes article:first-child .move-right');
   await waitUntil(() => active[1] === portrait, 'Arrow control must reorder the original frame');
   assert.equal(active[0], neighbor);

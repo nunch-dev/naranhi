@@ -67,6 +67,42 @@ test('parseCustomPreset validates bounds, foldable dimensions, and generates uni
   assert.throws(() => parseCustomPreset({ name: 'Half Fold', width: 390, height: 844, openWidth: 800 }, []));
 });
 
+test('saved default devices migrate in order without truncating or rewriting custom choices', () => {
+  const custom = parseCustomPreset({ name: 'Medium', width: 400, height: 800, openWidth: 820, openHeight: 810 }, []);
+  const customChoice = { id: custom.id, posture: 'open', orientation: 'landscape' };
+  const sanitized = sanitizeSettings({
+    customPresets: [custom],
+    defaultDevices: [
+      { id: 'small', posture: 'open', orientation: 'landscape' },
+      { id: 'medium', posture: 'closed', orientation: 'portrait' },
+      customChoice,
+      { id: 'wide', posture: 'closed', orientation: 'portrait' },
+      { id: 'large', posture: 'closed' },
+      { id: 'laptop', posture: 'closed' },
+      { id: 'android-large', posture: 'closed', orientation: 'diagonal' },
+      { id: 'android-compact', posture: 'closed' },
+      null,
+      { id: '__proto__', posture: 'closed' },
+      { id: 'iphone-duo', posture: 'closed' },
+      { id: 'iphone-duo', posture: 'open', orientation: 'portrait' },
+    ],
+  });
+
+  assert.deepEqual(sanitized.customPresets, [custom]);
+  assert.deepEqual(sanitized.defaultDevices, [
+    { id: 'galaxy-a35', posture: 'closed', orientation: 'landscape' },
+    { id: 'ipad-mini', posture: 'closed', orientation: 'portrait' },
+    customChoice,
+    { id: 'macbook-air-m1', posture: 'closed' },
+    { id: 'macbook-air-m1', posture: 'closed' },
+    { id: 'macbook-air-m1', posture: 'closed' },
+    { id: 'pixel-9', posture: 'closed' },
+    { id: 'galaxy-a35', posture: 'closed' },
+    { id: 'iphone-duo', posture: 'closed' },
+    { id: 'iphone-duo', posture: 'open', orientation: 'portrait' },
+  ]);
+});
+
 test('loadSettings and saveSettings persist settings on disk', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pane-workbench-settings-'));
   try {

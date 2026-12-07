@@ -13,7 +13,7 @@ export const kindNames: Record<DeviceKind, string> = {
 
 export function deviceKind(model: Preset): DeviceKind {
   if (model.open) return 'fold';
-  if (!model.mobile) return model.closed.width <= 1366 ? 'laptop' : 'monitor';
+  if (!model.mobile) return model.id.startsWith('macbook-') || model.closed.width <= 1366 ? 'laptop' : 'monitor';
   return Math.min(model.closed.width, model.closed.height) >= 600 ? 'tablet' : 'phone';
 }
 

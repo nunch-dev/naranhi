@@ -35,16 +35,15 @@ const fold = (
   ({ id, name, group: '폴더블', mobile: true, closed: screen(w, h, dpr), open: screen(iw, ih, dpr), fold: foldGuide });
 
 export const devicePresets: readonly Device[] = [
-  plain('small', '휴대폰 · 360', '기본', 360, 800, 1),
-  plain('medium', '태블릿 · 768', '기본', 768, 1024, 1),
-  plain('large', '데스크톱 · 1440', '기본', 1440, 900, 1, false),
-  plain('laptop', '노트북 · 1280', '기본', 1280, 800, 1, false),
-  plain('wide', '와이드 · 1920', '기본', 1920, 1080, 1, false),
   plain('iphone-se', 'iPhone SE (2/3세대)', 'iPhone / iPad', 375, 667, 2),
   plain('iphone-15', 'iPhone 15 / 16', 'iPhone / iPad', 393, 852, 3),
   plain('iphone-16-pro-max', 'iPhone 16 Pro Max', 'iPhone / iPad', 440, 956, 3),
+  plain('iphone-17', 'iPhone 17', 'iPhone / iPad', 402, 874, 3),
   plain('ipad-mini', 'iPad mini', 'iPhone / iPad', 744, 1133, 2),
   plain('ipad-11', 'iPad Pro 11″ (M4)', 'iPhone / iPad', 834, 1210, 2),
+  // Approximate scaled CSS workspace, not the panel resolution or a browser viewport measurement.
+  plain('macbook-air-m1', 'MacBook Air 13″ (M1)', 'Mac', 1440, 900, 2, false),
+  plain('imac-24-m4', 'iMac 24″ (M4)', 'Mac', 2240, 1260, 2, false),
   plain('galaxy-s23', 'Galaxy S23', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24', 'Galaxy S24', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24-plus', 'Galaxy S24+', 'Galaxy / Android', 412, 892, 3.5),
@@ -60,8 +59,6 @@ export const devicePresets: readonly Device[] = [
   plain('galaxy-tab-s10-ultra', 'Galaxy Tab S10 Ultra (14.6″)', 'Galaxy / Android', 924, 1480, 2),
   plain('pixel-9', 'Google Pixel 9', 'Galaxy / Android', 412, 915, 2.625),
   plain('pixel-9-pro-xl', 'Google Pixel 9 Pro XL', 'Galaxy / Android', 448, 998, 3),
-  plain('android-compact', 'Android · 컴팩트', 'Galaxy / Android', 360, 800, 3),
-  plain('android-large', 'Android · 대화면', 'Galaxy / Android', 412, 915, 2.625),
   fold('galaxy-fold', 'Galaxy Fold (1세대)', 320, 747, 653, 915),
   fold('z-fold2', 'Galaxy Z Fold2', 326, 904, 707, 883),
   fold('z-fold3', 'Galaxy Z Fold3', 333, 907, 707, 883),
@@ -78,7 +75,8 @@ export const devicePresets: readonly Device[] = [
   fold('iphone-duo', 'iPhone Duo', 466, 678, 890, 626, 3),
   fold('surface-duo', 'Surface Duo', 540, 720, 1114, 720, 2.5, { axis: 'vertical', positions: [0.5], hingeWidth: 34 }),
 ];
-export const initialDevices: readonly DeviceChoice[] = ['small', 'medium', 'large'].map(id => ({ id, posture: 'closed' }));
+export const initialDevices: readonly DeviceChoice[] =
+  ['galaxy-s25', 'iphone-17', 'ipad-11', 'macbook-air-m1'].map(id => ({ id, posture: 'closed' }));
 
 const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['갤럭시', ['galaxy']],
@@ -91,6 +89,9 @@ const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['태블릿', ['tab', 'ipad', '태블릿']],
   ['아이폰', ['iphone']],
   ['아이패드', ['ipad']],
+  ['맥북', ['macbook']],
+  ['데스크톱', ['imac']],
+  ['데스크탑', ['imac']],
   ['픽셀', ['pixel']],
   ['안드로이드', ['android', 'galaxy', 'pixel']],
 ];

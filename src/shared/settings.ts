@@ -138,13 +138,25 @@ function sanitizeCustomPresets(raw: unknown): Device[] {
   return result;
 }
 
+// Legacy generic IDs are accepted only when sanitizing saved device choices.
+const legacyDeviceIds: ReadonlyMap<string, string> = new Map([
+  ['small', 'galaxy-a35'],          // Exact viewport match.
+  ['medium', 'ipad-mini'],          // Closest tablet to 768 × 1024.
+  ['large', 'macbook-air-m1'],
+  ['laptop', 'macbook-air-m1'],
+  ['wide', 'macbook-air-m1'],
+  ['android-compact', 'galaxy-a35'],
+  ['android-large', 'pixel-9'],
+]);
+
 export function sanitizeDeviceChoices(raw: unknown, customPresets: readonly Device[]): DeviceChoice[] {
   if (!Array.isArray(raw)) return initialDevices.map(d => ({ ...d }));
   const choices: DeviceChoice[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
-    const preset = findDevice(item.id, customPresets);
+    if (typeof item.id !== 'string') continue;
+    const preset = findDevice(item.id, customPresets) ?? findDevice(legacyDeviceIds.get(item.id));
     if (!preset) continue;
     const posture: Posture = item.posture === 'open' && preset.open ? 'open' : 'closed';
     const orientation: Orientation | undefined =
