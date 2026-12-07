@@ -43,7 +43,7 @@ type Pane = {
 };
 let win: BaseWindow, ui: WebContentsView;
 let overlayOpen = false;
-let consoleDockOpen = true;
+let consoleDockOpen = false;
 let settings: AppSettings = defaultSettings();
 let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
 let mode: Mode = 'responsive';
@@ -854,8 +854,8 @@ async function verifyDesktop() {
     });
     observer.observe(document.body, {childList:true, subtree:true});
   })`);
-  assert.equal(await ui.webContents.executeJavaScript(`document.querySelector('#console-toggle').getAttribute('aria-expanded')`), 'true');
-  await ui.webContents.executeJavaScript(`document.querySelector('#console-toggle').click()`);
+  assert.equal(await ui.webContents.executeJavaScript(`document.querySelector('#console-toggle').getAttribute('aria-expanded')`), 'false');
+  assert.equal(consoleDockOpen, false);
   const choose = async (tab: Mode) => {
     await ui.webContents.executeJavaScript(
       'document.querySelector("[data-mode=' + tab + ']").click()'

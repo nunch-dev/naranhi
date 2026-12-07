@@ -63,7 +63,7 @@ export function App() {
   const [selectedPresetId, setSelectedPresetId] = React.useState('');
   const [presetOpen, setPresetOpen] = React.useState(false);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
-  const [consoleOpen, setConsoleOpen] = React.useState(true);
+  const [consoleOpen, setConsoleOpen] = React.useState(false);
   const overlayOpen = optionsOpen || presetOpen;
   const consoleFeed = useConsoleFeed();
   const [optionsFeedback, setOptionsFeedback] = React.useState('');
