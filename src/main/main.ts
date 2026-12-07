@@ -998,8 +998,21 @@ async function verifyDesktop() {
     'Non-foldable pane must not display fold guide overlay'
   );
   assert.equal(await ui.webContents.executeJavaScript('document.querySelector("#add-device").disabled'), true);
+  const leaderBeforeJump = actionSync?.leader;
+  const lastFrame = active[7];
+  await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker = 1');
+  await click(`[data-frame-jump="${lastFrame.id}"]`);
+  await waitUntil(() => lastFrame.view.getVisible(), 'Shortcut must reveal the offscreen live preview');
+  assert.equal(actionSync?.leader, leaderBeforeJump, 'Jumping to a frame must not switch the sync leader');
+  assert.equal(await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker'), 1);
+  const lastMore = '#panes article:nth-child(8) [data-action="more"]';
+  await click(lastMore);
+  await ui.webContents.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  assert.equal(await ui.webContents.executeJavaScript(`document.activeElement === document.querySelector(${JSON.stringify(lastMore)})`), true);
+  await click(lastMore);
   await click('#panes article:nth-child(8) [data-action="device-remove"]');
   await waitUntil(() => active.length === 7, 'Removing a pane must release its view');
+  await click(`[data-frame-jump="${active[0].id}"]`);
   assert.equal(await ui.webContents.executeJavaScript(
     '(() => {const c=document.querySelector("#canvas"); return c.scrollWidth > c.clientWidth && getComputedStyle(c).overflowY === "hidden";})()'
   ), true, 'Seven panes must scroll horizontally only');
@@ -1109,6 +1122,26 @@ async function verifyDesktop() {
   await waitUntil(() => foldPane.device?.posture === 'closed', 'Fixture needs one folded and one unfolded pane');
   win.setSize(850, 550);
   bounds();
+  if (process.env.PANE_QA_WORKSPACE_PNG) {
+    const originalTheme = settings.theme;
+    await click(`[data-frame-jump="${active[0].id}"]`);
+    for (const theme of ['dark', 'light'] as const) {
+      await ui.webContents.executeJavaScript(`window.pane.command('theme', '${theme}')`);
+      await ui.webContents.executeJavaScript(`(async () => {
+        for (let i=0;i<100 && document.documentElement.dataset.theme!=='${theme}';i++)
+          await new Promise(done => setTimeout(done,20));
+        if (document.documentElement.dataset.theme!=='${theme}') throw Error('Theme did not settle');
+        await new Promise(done => requestAnimationFrame(done));
+        await Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      })()`);
+      const rect = await ui.webContents.executeJavaScript(`({
+        x:0, y:0, width:innerWidth, height:Math.ceil(document.querySelector('.frame-preview').getBoundingClientRect().top)
+      })`);
+      await writeFile(`${process.env.PANE_QA_WORKSPACE_PNG}-${theme}.png`, (await ui.webContents.capturePage(rect)).toPNG());
+    }
+    await ui.webContents.executeJavaScript(`window.pane.command('theme', '${originalTheme}')`);
+  }
   await verifyConsole(ui.webContents, foldPane, openFold);
   const dockTop = () => ui.webContents.executeJavaScript('document.querySelector("#console-panel").getBoundingClientRect().top');
   const fitsAbove = (y: number) => active.every(p => {
@@ -1123,11 +1156,13 @@ async function verifyDesktop() {
   await click('#console-toggle');
   await waitUntil(() => !consoleDockOpen && !fitsAbove(panelTop), 'Closing the console restores account preview height');
   assert.ok(fitsAbove(await dockTop()), 'Account frames must also leave the collapsed console header clickable');
+  await click('#panes article:first-child [data-action="more"]');
   await click('#panes article:first-child [data-action="inspect"]');
   const inspected = active[0].view.webContents;
   await waitUntil(() => !!inspected.devToolsWebContents, 'Card action must bind a frontend to the selected account');
   const firstFrontend = inspected.devToolsWebContents;
   assert.equal(await dockTop(), win.getContentBounds().height - paneGrid.consoleBarHeight, 'Opening DevTools must leave the collapsed console alone');
+  await click('#panes article:nth-child(2) [data-action="more"]');
   await click('#panes article:nth-child(2) [data-action="inspect"]');
   await waitUntil(() => !!firstFrontend?.isDestroyed() && !!active[1].view.webContents.devToolsWebContents,
     'Changing the target must disconnect the previous account');

@@ -16,6 +16,7 @@ import type { AppSettings, PaneItem, PaneState, ThemePreference } from './types.
 import { TopBar } from './components/TopBar.tsx';
 import { ConsolePanel, useConsoleFeed } from './components/ConsolePanel.tsx';
 import { PresetTray } from './components/PresetTray.tsx';
+import { FRAME_JUMP_HEIGHT, FrameJumpNav } from './components/FrameJumpNav.tsx';
 import { PaneCard } from './components/PaneCard.tsx';
 import { OptionsPage } from './components/OptionsPage.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
@@ -126,6 +127,9 @@ export function App() {
   modeRef.current = paneState?.mode ?? 'responsive';
 
   const settings = paneState?.settings ?? defaultAppSettings;
+  const mode = paneState?.mode ?? 'responsive';
+  const items = paneState?.items ?? [];
+  const jumpHeight = mode === 'responsive' && items.length > 0 ? FRAME_JUMP_HEIGHT : 0;
   const themePreference = settings.theme;
   const resolvedTheme = themePreference === 'system' ? (systemLight ? 'light' : 'dark') : themePreference;
 
@@ -332,10 +336,13 @@ export function App() {
     if (!canvas) return;
     const onWheel = (e: WheelEvent) => {
       if (paneState?.mode !== 'responsive' || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const nav = e.target instanceof Element ? e.target.closest<HTMLElement>('.frame-jump-nav') : null;
+      const scroller = nav ? nav.querySelector<HTMLElement>('.frame-jump-chips') : canvas;
+      if (!scroller || (nav && scroller.scrollWidth <= scroller.clientWidth)) return;
       e.preventDefault();
       const distance =
-        e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * canvas.clientWidth : e.deltaY;
-      canvas.scrollLeft += distance;
+        e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * scroller.clientWidth : e.deltaY;
+      scroller.scrollLeft += distance;
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
@@ -344,9 +351,9 @@ export function App() {
   const capacity = React.useMemo(
     () => ({
       width: Math.max(0, canvasSize.width - 40),
-      height: Math.max(0, canvasSize.height - (RESPONSIVE_CARD_CHROME_HEIGHT + 32)),
+      height: Math.max(0, canvasSize.height - jumpHeight - (RESPONSIVE_CARD_CHROME_HEIGHT + 32)),
     }),
-    [canvasSize]
+    [canvasSize, jumpHeight]
   );
 
   const scaleMultiplier = scaleMultipliers[settings.scalePreset] ?? 1;
@@ -733,8 +740,19 @@ export function App() {
     };
   }, [activateStripDrag, capacity, finishStripDrag, runStripDragScroll, syncFrames, updateStripDragPosition]);
 
-  const mode = paneState?.mode ?? 'responsive';
-  const items = paneState?.items ?? [];
+  const jumpToFrame = (id: string) => {
+    const canvas = canvasRef.current;
+    const card = document.getElementById(`frame-${id}`);
+    if (!canvas || !card || !canvas.contains(card)) return;
+    const box = card.getBoundingClientRect();
+    canvas.scrollLeft += box.left + (box.width - canvas.clientWidth) / 2 - canvas.getBoundingClientRect().left;
+  };
+
+  const itemsById = new Map(items.map(item => [item.id, item]));
+  const jumpItems = computedFrames.stripItems.flatMap(({ id }) => {
+    const item = itemsById.get(id);
+    return item ? [item] : [];
+  });
   const presets = paneState?.presets ?? [];
   const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2);
   const rows = Math.ceil(items.length / Math.max(1, cols));
@@ -820,6 +838,7 @@ export function App() {
           .join(' ')}
         onScroll={syncFrames}
       >
+        {jumpHeight > 0 && <FrameJumpNav items={jumpItems} onJump={jumpToFrame} />}
         <section
           ref={panesRef}
           id="panes"
@@ -830,7 +849,7 @@ export function App() {
             mode === 'responsive'
               ? {
                   width: Math.max(Math.max(0, canvasSize.width - 40), computedFrames.strip.totalWidth),
-                  height: Math.max(Math.max(0, canvasSize.height - 24), computedFrames.strip.maxHeight),
+                  height: Math.max(Math.max(0, canvasSize.height - jumpHeight - 24), computedFrames.strip.maxHeight),
                 }
               : undefined
           }

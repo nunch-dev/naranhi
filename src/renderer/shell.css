@@ -397,6 +397,53 @@
   margin: 14px 20px 8px;
   min-width: calc(100% - 40px);
 }
+.frame-jump-nav {
+  position: sticky;
+  left: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px 0;
+}
+.frame-jump-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.frame-jump-chips {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.frame-jump-chips::-webkit-scrollbar { height: 5px }
+.frame-jump-chips::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--muted);
+}
+.frame-jump-chips button {
+  flex: none;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.frame-jump-chips button:hover { background: var(--surface-2) }
+.frame-jump-chips button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px }
 .responsive .pane-card {
   position: absolute;
   top: 0;

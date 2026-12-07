@@ -187,24 +187,25 @@ export function TopBar({
 
       <div className="topbar-end flex shrink-0 items-center gap-1.5">
         {mode === 'responsive' && (
-          <div role="group" aria-label="동작 동기화" className="mr-1.5 inline-flex gap-0.5">
+          <div role="group" aria-label="동작 동기화" className="mr-2 inline-flex shrink-0 items-center gap-px rounded-lg border border-border bg-secondary p-0.5">
             {syncKinds.map(kind => {
               const { label, Icon } = syncControls[kind];
               const pressed = syncActions[kind];
               return (
-                <StudioTooltip key={kind} label={label} side="bottom" avoidCollisions>
+                <StudioTooltip key={kind} label={`${label} · ${pressed ? '켜짐' : '꺼짐'}`} side="bottom" avoidCollisions>
                   <Button
                     type="button"
-                    variant={pressed ? 'accentSoft' : 'outline'}
+                    variant="ghost"
                     size="icon"
                     data-sync-kind={kind}
                     aria-label={label}
                     aria-pressed={pressed}
                     disabled={!syncReady}
                     onClick={() => onSyncToggle(kind, !pressed)}
-                    className={pressed ? 'border border-brand shadow-xs' : 'text-muted-foreground hover:text-foreground'}
+                    className={`relative size-7 rounded-[5px] ${pressed ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft hover:text-brand-ink' : 'text-muted-foreground hover:text-foreground'}`}
                   >
-                    <Icon className={pressed ? 'size-4 stroke-[2.5]' : 'size-4'} aria-hidden="true" />
+                    <Icon className="size-4" aria-hidden="true" />
+                    {pressed && <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-px h-0.5 rounded-full bg-current" />}
                   </Button>
                 </StudioTooltip>
               );

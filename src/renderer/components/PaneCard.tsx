@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CodeXml,
+  Ellipsis,
   FoldHorizontal,
   GripVertical,
   Maximize2,
@@ -92,6 +93,37 @@ export function PaneCard({
     : '';
   const rotateLabel = isLandscape ? '세로 모드로 전환' : '가로 모드로 전환';
   const postureLabel = isOpen ? '폴더블 화면 접기' : '폴더블 화면 펼치기';
+  const status = item.status === '준비됨' ? '' : item.status;
+  const canRemove = mode === 'responsive' && total > 1;
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const moreButtonRef = React.useRef<HTMLButtonElement>(null);
+  const moreActionsRef = React.useRef<HTMLDivElement>(null);
+  const moreActionsId = `frame-${item.id}-more-actions`;
+
+  const isInMoreActions = React.useCallback((target: EventTarget | null) => {
+    return target instanceof Node &&
+      (moreButtonRef.current?.contains(target) || moreActionsRef.current?.contains(target));
+  }, []);
+
+  React.useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!isInMoreActions(event.target)) setMoreOpen(false);
+    };
+    // The native preview does not send pointer events through the renderer DOM.
+    const onWindowBlur = () => setMoreOpen(false);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [isInMoreActions, moreOpen]);
+
+  function closeMoreAndRestoreFocus() {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
+  }
 
   const cardStyle: React.CSSProperties | undefined =
     mode === 'responsive'
@@ -105,146 +137,49 @@ export function PaneCard({
 
   return (
     <article
+      id={`frame-${item.id}`}
       className={`pane-card${isDragging ? ' grid-dragging' : ''}`}
       data-pane={item.id}
       data-leader={String(isLeader)}
       style={cardStyle}
     >
-      <div className="pane-tools">
-        <div
-          className="pane-heading"
-          onPointerDown={e => {
-            if (mode === 'responsive') onStartDrag(item.id, e);
-          }}
-        >
-          <StudioTooltip label="드래그하여 좌우 순서 변경" side="top">
-            <span className="frame-reorder" aria-hidden="true">
-              <GripVertical className="size-3.5" />
-            </span>
-          </StudioTooltip>
-          <strong className="device flex-1 truncate text-[13px] font-semibold text-foreground" title={deviceTitle}>
-            {deviceTitle}
-          </strong>
-          {navLabel && (
-            <Badge
-              variant={
-                item.navigation === 'reference'
-                  ? 'accent'
-                  : item.navigation === 'different' || item.navigation === 'outside'
-                    ? 'destructive'
-                    : 'secondary'
-              }
-              className="navigation-label px-1.5 py-0.5 text-[11.5px] font-semibold"
-              data-navigation={item.navigation ?? ''}
-              title={navLabel}
-            >
-              {navLabel}
-            </Badge>
-          )}
-          {metricsText && (
-            <span className="metrics shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
-              {metricsText}
-            </span>
-          )}
-        </div>
-
-        <div className="pane-actions">
-          <select
-            aria-label="로그인 프로필"
-            hidden={mode === 'responsive'}
-            value={item.profile}
-            onChange={e => onProfileChange(index, e.target.value)}
-            className="h-6 max-w-[108px] rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <div
+        className="pane-tools"
+        onBlur={event => {
+          if (moreOpen && !isInMoreActions(event.relatedTarget)) setMoreOpen(false);
+        }}
+        onKeyDown={event => {
+          if (moreOpen && event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMoreAndRestoreFocus();
+          }
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div
+            className="pane-heading flex-1"
+            onPointerDown={e => {
+              if (mode === 'responsive') onStartDrag(item.id, e);
+            }}
           >
-            <option value="shared">공용</option>
-            <option value="a">프로필 A</option>
-            <option value="b">프로필 B</option>
-            <option value="guest">임시 게스트</option>
-          </select>
-
-          <StudioTooltip label="이전 페이지로 이동" side="top">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-xs"
-              data-action="back"
-              aria-label="이전 페이지로 이동"
-              onClick={() => onCommand('back', index)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-            </Button>
-          </StudioTooltip>
-
-          <StudioTooltip label={rotateLabel} side="top">
-            <Button
-              type="button"
-              variant={isLandscape ? 'accentSoft' : 'outline'}
-              size="icon-xs"
-              data-action="rotate"
-              data-orientation={isLandscape ? 'landscape' : 'portrait'}
-              aria-label={rotateLabel}
-              hidden={!item.preset?.mobile}
-              onClick={() => onCommand('rotate', index)}
-              className={isLandscape ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'}
-            >
-              {isLandscape ? (
-                <RectangleVertical className="rotate-icon-portrait size-3.5" aria-hidden="true" />
-              ) : (
-                <RectangleHorizontal className="rotate-icon-landscape size-3.5" aria-hidden="true" />
-              )}
-            </Button>
-          </StudioTooltip>
-
-          <StudioTooltip label={postureLabel} side="top">
-            <Button
-              type="button"
-              variant="accentSoft"
-              size="icon-xs"
-              data-action="posture"
-              data-posture={isOpen ? 'open' : 'closed'}
-              aria-label={postureLabel}
-              hidden={!item.preset?.foldable}
-              onClick={() => onCommand('posture', index)}
-            >
-              {isOpen ? (
-                <FoldHorizontal className="posture-icon-close size-3.5" aria-hidden="true" />
-              ) : (
-                <UnfoldHorizontal className="posture-icon-open size-3.5" aria-hidden="true" />
-              )}
-            </Button>
-          </StudioTooltip>
-
-          <StudioTooltip label={inspectLabel} side="top">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-xs"
-              data-action="inspect"
-              aria-label={inspectLabel}
-              onClick={() => onCommand('inspect', index)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <CodeXml className="size-3.5" aria-hidden="true" />
-            </Button>
-          </StudioTooltip>
-
-          <StudioTooltip label="현재 화면 PNG로 저장" side="top">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-xs"
-              data-action="capture"
-              aria-label="현재 화면 PNG로 저장"
-              onClick={() => onCommand('capture', index)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Camera className="size-3.5" aria-hidden="true" />
-            </Button>
-          </StudioTooltip>
+            <StudioTooltip label="드래그하여 좌우 순서 변경" side="top">
+              <span className="frame-reorder shrink-0" aria-hidden="true">
+                <GripVertical className="size-3.5" />
+              </span>
+            </StudioTooltip>
+            <strong className="device min-w-0 truncate text-[13px] font-semibold text-foreground" title={deviceTitle}>
+              {deviceTitle}
+            </strong>
+            {metricsText && (
+              <span className="metrics shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                {metricsText}
+              </span>
+            )}
+          </div>
 
           {mode === 'responsive' && (
-            <label className="ml-1 flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
               페이지 색상
               <select
                 data-page-scheme
@@ -260,24 +195,169 @@ export function PaneCard({
             </label>
           )}
 
-          <span className="status ml-auto truncate pl-1 text-xs text-muted-foreground" title={item.status}>
-            {item.status}
-          </span>
+          <StudioTooltip label="추가 작업" side="top">
+            <Button
+              ref={moreButtonRef}
+              type="button"
+              variant={moreOpen ? 'accentSoft' : 'outline'}
+              size="icon-xs"
+              data-action="more"
+              aria-label="추가 작업"
+              aria-expanded={moreOpen}
+              aria-controls={moreActionsId}
+              onClick={event => {
+                event.currentTarget.focus();
+                setMoreOpen(!moreOpen);
+              }}
+              className="shrink-0"
+            >
+              <Ellipsis className="size-4" aria-hidden="true" />
+            </Button>
+          </StudioTooltip>
+        </div>
 
-          <StudioTooltip label="이 기기 화면 닫기" side="top">
+        <div className="pane-actions">
+          <div hidden={moreOpen} className="flex shrink-0 items-center gap-1">
+            <select
+              aria-label="로그인 프로필"
+              hidden={mode === 'responsive'}
+              value={item.profile}
+              onChange={e => onProfileChange(index, e.target.value)}
+              className="h-6 max-w-[108px] rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="shared">공용</option>
+              <option value="a">프로필 A</option>
+              <option value="b">프로필 B</option>
+              <option value="guest">임시 게스트</option>
+            </select>
+
+            <StudioTooltip label="이전 페이지로 이동" side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                data-action="back"
+                aria-label="이전 페이지로 이동"
+                onClick={() => onCommand('back', index)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+              </Button>
+            </StudioTooltip>
+
+            <StudioTooltip label={rotateLabel} side="top">
+              <Button
+                type="button"
+                variant={isLandscape ? 'accentSoft' : 'outline'}
+                size="icon-xs"
+                data-action="rotate"
+                data-orientation={isLandscape ? 'landscape' : 'portrait'}
+                aria-label={rotateLabel}
+                hidden={!item.preset?.mobile}
+                onClick={() => onCommand('rotate', index)}
+                className={isLandscape ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'}
+              >
+                {isLandscape ? (
+                  <RectangleVertical className="rotate-icon-portrait size-3.5" aria-hidden="true" />
+                ) : (
+                  <RectangleHorizontal className="rotate-icon-landscape size-3.5" aria-hidden="true" />
+                )}
+              </Button>
+            </StudioTooltip>
+
+            <StudioTooltip label={postureLabel} side="top">
+              <Button
+                type="button"
+                variant="accentSoft"
+                size="icon-xs"
+                data-action="posture"
+                data-posture={isOpen ? 'open' : 'closed'}
+                aria-label={postureLabel}
+                hidden={!item.preset?.foldable}
+                onClick={() => onCommand('posture', index)}
+              >
+                {isOpen ? (
+                  <FoldHorizontal className="posture-icon-close size-3.5" aria-hidden="true" />
+                ) : (
+                  <UnfoldHorizontal className="posture-icon-open size-3.5" aria-hidden="true" />
+                )}
+              </Button>
+            </StudioTooltip>
+
+            <StudioTooltip label="현재 화면 PNG로 저장" side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                data-action="capture"
+                aria-label="현재 화면 PNG로 저장"
+                onClick={() => onCommand('capture', index)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Camera className="size-3.5" aria-hidden="true" />
+              </Button>
+            </StudioTooltip>
+          </div>
+
+          <div ref={moreActionsRef} id={moreActionsId} hidden={!moreOpen} className="flex shrink-0 items-center gap-1">
             <Button
               type="button"
               variant="outline"
-              size="icon-xs"
-              data-action="device-remove"
-              aria-label="이 기기 화면 닫기"
-              hidden={mode !== 'responsive' || total <= 1}
-              onClick={() => onCommand('device-remove', index)}
-              className="text-muted-foreground hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
+              size="xs"
+              data-action="inspect"
+              aria-label={inspectLabel}
+              onClick={() => {
+                closeMoreAndRestoreFocus();
+                onCommand('inspect', index);
+              }}
+              className="h-6 gap-1 px-1.5"
             >
-              <X className="size-3.5" aria-hidden="true" />
+              <CodeXml className="size-3.5" aria-hidden="true" />
+              개발자 도구
             </Button>
-          </StudioTooltip>
+            {canRemove && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="device-remove"
+                aria-label="이 기기 화면 닫기"
+                onClick={() => {
+                  closeMoreAndRestoreFocus();
+                  onCommand('device-remove', index);
+                }}
+                className="h-6 gap-1 px-1.5 hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+                화면 닫기
+              </Button>
+            )}
+          </div>
+
+          {navLabel && (
+            <Badge
+              variant={
+                item.navigation === 'reference'
+                  ? 'accent'
+                  : item.navigation === 'different' || item.navigation === 'outside'
+                    ? 'destructive'
+                    : 'secondary'
+              }
+              className="navigation-label ml-auto shrink-0 px-1.5 py-0.5 text-[11.5px] font-semibold"
+              data-navigation={item.navigation ?? ''}
+              title={navLabel}
+            >
+              {navLabel}
+            </Badge>
+          )}
+          {status && (
+            <span
+              className={`status min-w-0 truncate text-xs text-muted-foreground${navLabel ? '' : ' ml-auto'}`}
+              title={status}
+            >
+              {status}
+            </span>
+          )}
         </div>
       </div>
 
