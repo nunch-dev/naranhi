@@ -17,6 +17,7 @@ import { createFrameConsole } from './frame-console.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
 import { verifyConsole } from './verify-console.ts';
 import { verifyFrameConditions } from './verify-frame-conditions.ts';
+import { verifySyncToggles } from './verify-sync-toggles.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
@@ -885,6 +886,8 @@ async function verifyDesktop() {
   for (let i = 0; i < 100 && active.some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(active.every(p => p.appliedMetrics), 'All loaded responsive panes must apply their metrics');
   await verifyFrameConditions(ui.webContents, active.map(p => p.contents));
+  await verifySyncToggles(ui.webContents, active[0].contents, active[1].contents);
+  await Promise.all(active.map(p => load(p, url)));
   for (const size of [1320, 990]) {
     // Leave enough height above the persistent console bar for the tablet's
     // scale to start above its 360px minimum in the subsequent resize test.
