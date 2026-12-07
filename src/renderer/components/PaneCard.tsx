@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { MIN_FRAME_WIDTH } from '../../shared/frames.ts';
 import type { FrameSize } from '../../shared/frames.ts';
+import { consolePaneLabel } from '../../shared/pane-label.ts';
 import type { PaneItem } from '../types.ts';
 import { Button } from './ui/button.tsx';
 import { Badge } from './ui/badge.tsx';
@@ -79,6 +80,7 @@ export function PaneCard({
   const navLabel = item.navigation ? navigationLabels[item.navigation] : '';
   const isLeader = mode === 'responsive' && item.navigation === 'reference';
   const deviceTitle = item.preset?.name ?? (index === 0 ? '왼쪽' : '오른쪽');
+  const inspectLabel = `${consolePaneLabel(mode, index, item)} 개발자 도구를 별도 창에서 열기`;
   const metricsText = screen
     ? `${screen.width}×${screen.height}${item.preset?.foldable ? (isOpen ? ' · 펼침' : ' · 접힘') : ''}`
     : '';
@@ -207,13 +209,13 @@ export function PaneCard({
             </Button>
           </StudioTooltip>
 
-          <StudioTooltip label="개발자 도구 열기" side="top">
+          <StudioTooltip label={inspectLabel} side="top">
             <Button
               type="button"
               variant="outline"
               size="icon-xs"
               data-action="inspect"
-              aria-label="개발자 도구 열기"
+              aria-label={inspectLabel}
               onClick={() => onCommand('inspect', index)}
               className="text-muted-foreground hover:text-foreground"
             >

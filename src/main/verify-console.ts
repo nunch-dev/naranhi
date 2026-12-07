@@ -74,6 +74,35 @@ export async function verifyConsole(shell: WebContents, folded: Frame, unfolded:
   await until(async () => folded.view.webContents.isDevToolsOpened(), 'Detached DevTools window must open for the chosen frame');
   assert.equal((await geom()).height, paneGrid.consoleDockHeight);
   assert.equal(await ui(`document.querySelector('#console-level').value`), 'error');
+  const frontend = folded.view.webContents.devToolsWebContents;
+  assert.ok(frontend);
+  await until(() => frontend.executeJavaScript(`!!document.querySelector('.inspector-view, .root-view')`), 'Chromium inspector must render');
+  // Drive the detached frontend's own target, not the host's emulation
+  // debugger. Only the local desktop fixture is loaded in verification mode.
+  const editResult = await frontend.executeJavaScript(`(async () => {
+    const SDK = await import(new URL('core/sdk/sdk.js', location.href).href);
+    const target = SDK.TargetManager.TargetManager.instance().primaryPageTarget();
+    const page = target.pageAgent(), css = target.cssAgent(), dom = target.domAgent();
+    const {frameTree} = await page.invoke_getFrameTree();
+    const {root} = await dom.invoke_getDocument({});
+    const {nodeId} = await dom.invoke_querySelector({nodeId: root.nodeId, selector: '#role'});
+    const {styleSheetId} = await css.invoke_createStyleSheet({frameId: frameTree.frame.id});
+    const changed = await css.invoke_setStyleSheetText({styleSheetId, text:'#role { --pane-qa-marker: selected; }'});
+    const storage = target.domstorageAgent();
+    const written = await storage.invoke_setDOMStorageItem({
+      storageId:{ securityOrigin:new URL(frameTree.frame.url).origin, isLocalStorage:true },
+      key:'inspector-qa', value:'edited'
+    });
+    return [nodeId > 0, changed.getError() || '', written.getError() || ''];
+  })().catch(error => String(error.stack || error))`);
+  assert.deepEqual(editResult, [true, '', ''], 'Inspector must resolve DOM, CSS and storage on its selected target');
+  const marker = `getComputedStyle(document.querySelector('#role')).getPropertyValue('--pane-qa-marker').trim()`;
+  assert.equal(await folded.view.webContents.executeJavaScript(marker), 'selected');
+  assert.equal(await unfolded.view.webContents.executeJavaScript(marker), '');
+  assert.equal(await folded.view.webContents.executeJavaScript(`localStorage.getItem('inspector-qa')`), 'edited');
+  if (process.env.PANE_QA_INSPECTOR_PNG) {
+    await writeFile(process.env.PANE_QA_INSPECTOR_PNG, (await frontend.capturePage()).toPNG());
+  }
   folded.view.webContents.closeDevTools();
   await until(async () => !folded.view.webContents.isDevToolsOpened(), 'Detached inspector must close independently');
   await click('#console-clear');

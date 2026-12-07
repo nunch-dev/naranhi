@@ -69,6 +69,15 @@ function getSession(profile: Profile) {
   }
   return ses;
 }
+function openFrameTools(pane: Pane, point?: { x: number; y: number }) {
+  const { contents } = pane;
+  if (!active.includes(pane) || contents.isDestroyed() || contents.isCrashed()) return;
+  for (const peer of active) {
+    if (peer !== pane && !peer.contents.isDestroyed() && peer.contents.isDevToolsOpened()) peer.contents.closeDevTools();
+  }
+  contents.openDevTools({ mode: 'detach', activate: true });
+  if (point) contents.inspectElement(point.x, point.y);
+}
 function make({ id, profile, device }: Selection): Pane {
   const clip = new View();
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
@@ -86,6 +95,15 @@ function make({ id, profile, device }: Selection): Pane {
     frameConsole.record(contents, { paneId: p.id, label, level, message });
   });
   contents.once('destroyed', () => frameConsole.purge(contents));
+  contents.on('context-menu', (_event, { x, y }) => {
+    if (!active.includes(p) || overlayOpen || win.isDestroyed()) return;
+    Menu.buildFromTemplate([{
+      label: '요소 검사',
+      click: () => {
+        if (!overlayOpen) openFrameTools(p, { x, y });
+      }
+    }]).popup({ window: win });
+  });
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === ',' && (process.platform === 'darwin' ? input.meta : input.control) && !input.alt && !input.shift) {
@@ -138,6 +156,7 @@ function make({ id, profile, device }: Selection): Pane {
     p.appliedMetrics = undefined;
     p.appliedFoldGuide = undefined;
     p.error = '화면 프로세스가 종료됐어요. 새로고침해 주세요.';
+    if (!contents.isDestroyed() && contents.isDevToolsOpened()) contents.closeDevTools();
     state();
   });
   view.webContents.on('did-stop-loading', () => {
@@ -431,7 +450,19 @@ function setupMenu() {
           submenu: [settingsItem, { type: 'separator' as const }, { role: 'quit' as const }],
         }]),
     { role: 'editMenu' as const },
-    { role: 'viewMenu' as const },
+    {
+      role: 'viewMenu',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
     { role: 'windowMenu' as const },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -447,7 +478,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (typeof payload !== 'number' || !Number.isSafeInteger(payload)) return;
     const contents = frameConsole.sourceFor(payload);
     const pane = active.find(p => p.contents === contents);
-    if (pane) contents?.openDevTools({ mode: 'detach' });
+    if (pane) openFrameTools(pane);
     return;
   }
   if (action === 'theme') {
@@ -631,7 +662,10 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
         history.goBack();
       }
     }
-    if (action === 'inspect') p.view.webContents.openDevTools({ mode: 'detach' });
+    if (action === 'inspect') {
+      openFrameTools(p);
+      return;
+    }
     // Responsive frames are one profile shown at several sizes.
     if (action === 'profile' && mode === 'sessions' && profiles.includes(data as Profile) && data !== p.profile) {
       const selection = { id: p.id, profile: data as Profile, device: p.device };
@@ -962,7 +996,19 @@ async function verifyDesktop() {
   await click('#console-toggle');
   await waitUntil(() => !consoleDockOpen && !fitsAbove(panelTop), 'Closing the console restores account preview height');
   assert.ok(fitsAbove(await dockTop()), 'Account frames must also leave the collapsed console header clickable');
-  console.log('Desktop verification passed: live panes, resize, sync and unified console');
+  await click('#panes article:first-child [data-action="inspect"]');
+  const inspected = active[0].view.webContents;
+  await waitUntil(() => !!inspected.devToolsWebContents, 'Card action must bind a frontend to the selected account');
+  const firstFrontend = inspected.devToolsWebContents;
+  assert.equal(await dockTop(), win.getContentBounds().height - paneGrid.consoleBarHeight, 'Opening DevTools must leave the collapsed console alone');
+  await click('#panes article:nth-child(2) [data-action="inspect"]');
+  await waitUntil(() => !!firstFrontend?.isDestroyed() && !!active[1].view.webContents.devToolsWebContents,
+    'Changing the target must disconnect the previous account');
+  await choose('responsive');
+  await waitUntil(() => active.every(p => !p.view.webContents.devToolsWebContents), 'Mode change must not silently retarget the inspector');
+  assert.equal(await dockTop(), win.getContentBounds().height - paneGrid.consoleBarHeight,
+    'Destroying the inspected pane must restore the previously collapsed console');
+  console.log('Desktop verification passed: live panes, resize, sync, unified console and detached frame inspector');
 }
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { demo?.close(); });
