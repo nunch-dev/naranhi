@@ -1,14 +1,16 @@
 // Bundled with the shared action validator. This preload is isolated and
 // exposes no API to the page. Credential values are relayed only by IPC.
-import { actionPage, parsePaneAction, parsePaneScroll, sameActionPage } from '../shared/actions.ts';
+import { actionPage, paneActionSyncKind, parsePaneAction, parsePaneScroll, recentlyReplayed, sameActionPage } from '../shared/actions.ts';
+import type { SyncActions } from '../shared/settings.ts';
 
 (() => {
 const { ipcRenderer } = require('electron') as typeof import('electron');
 type Key = import('../shared/actions.ts').ActionTarget;
 type Action = import('../shared/actions.ts').PaneAction;
 type ScrollKey = import('../shared/actions.ts').ScrollTarget;
-let session: { id: string; origin: string } | undefined;
+let session: { id: string; origin: string; actions: SyncActions } | undefined;
 let applying = false;
+let replayedAt: number | undefined;
 let implicitEnter: { el: HTMLInputElement; at: number } | undefined;
 const attributes = ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'id', 'href'] as const;
 const interactive = 'button, a[href], input, textarea, select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [contenteditable]';
@@ -77,7 +79,7 @@ function isCredentialSubmit(kind: Action['kind'], el: HTMLElement): boolean {
     (control.type === 'password' || /(?:^|\s)(?:current-password|new-password|one-time-code)(?:\s|$)/i.test(control.autocomplete)));
 }
 function publish(kind: Action['kind'], el: HTMLElement, value?: string | string[]) {
-  if (applying || !current() || !session) return;
+  if (applying || !session?.actions[kind === 'enter' ? 'click' : kind] || !current()) return;
   const [target, ...alternatives] = identify(el, kind);
   const event = target && parsePaneAction({ kind, target, value, alternatives, credentialSubmit: isCredentialSubmit(kind, el) });
   if (event) ipcRenderer.send('action-sync:event', session.id, location.href, event);
@@ -103,13 +105,27 @@ function onInput(event: Event) {
 document.addEventListener('input', onInput, true);
 document.addEventListener('compositionend', onInput, true);
 function publishIntent(event: Event) {
+  if (applying || !event.isTrusted) return;
   const page = current();
-  if (!applying && event.isTrusted && page && session) ipcRenderer.send('action-sync:intent', session.id, page);
+  if (!page || !session) return;
+  replayedAt = undefined;
+  ipcRenderer.send('action-sync:intent', session.id, page);
 }
+// Electron's main-frame navigation hook cannot cancel in-page history
+// changes. Use the native Navigation API here; never replace page APIs.
+const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+navigation?.addEventListener('navigate', event => {
+  const userInitiated = 'userInitiated' in event && event.userInitiated === true;
+  if (event.cancelable && session && !session.actions.navigation && current() &&
+      (applying || (!userInitiated && recentlyReplayed(replayedAt, Date.now())))) event.preventDefault();
+});
 document.addEventListener('pointerdown', publishIntent, true);
 // Scrolling a frame by hand makes it the one the others follow.
 for (const type of ['wheel', 'touchstart'] as const) document.addEventListener(type, publishIntent, { capture: true, passive: true });
 document.addEventListener('click', event => {
+  publishIntent(event);
+  if (applying && session && !session.actions.navigation &&
+      event.target instanceof Element && event.target.closest('a[href], area[href]')) event.preventDefault();
   if (applying || !current() || !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
       !(event.target instanceof HTMLElement || event.target instanceof SVGElement)) return;
   const candidate = event.target.closest(interactive) ?? event.target;
@@ -118,14 +134,15 @@ document.addEventListener('click', event => {
   publish('click', candidate);
 }, true);
 document.addEventListener('keydown', event => {
-  if (['Enter', ' ', 'Backspace', 'ArrowLeft', 'ArrowRight'].includes(event.key)) publishIntent(event);
+  publishIntent(event);
   const el = event.target;
-  if (!applying && current() && event.isTrusted && event.key === 'Enter' && !event.isComposing && !event.repeat &&
+  if (!applying && session?.actions.click && current() && event.isTrusted && event.key === 'Enter' && !event.isComposing && !event.repeat &&
       el instanceof HTMLInputElement && el.form && editable(el) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
     implicitEnter = { el, at: Date.now() };
   }
 }, true);
 document.addEventListener('submit', event => {
+  if (applying && session && !session.actions.navigation) event.preventDefault();
   // An implicit submission with a submit button already generates a click.
   // Only relay the buttonless form case here, never both events.
   const intent = implicitEnter;
@@ -168,7 +185,7 @@ function fraction(offset: number, range: number) { return range > 0 ? Math.min(1
 let scrollSource: Element | undefined;
 let scrollQueued = false;
 document.addEventListener('scroll', event => {
-  if (!session || !current()) return;
+  if (!session?.actions.scroll || !current()) return;
   const page = document.scrollingElement;
   scrollSource = event.target instanceof Element && event.target !== page ? event.target : page ?? undefined;
   if (scrollQueued) return;
@@ -176,7 +193,7 @@ document.addEventListener('scroll', event => {
   requestAnimationFrame(() => {
     scrollQueued = false;
     const el = scrollSource;
-    if (!el || !session || !current()) return;
+    if (!el || !session?.actions.scroll || !current()) return;
     const target = el === document.scrollingElement ? undefined : scrollKey(el);
     if (el !== document.scrollingElement && !target) return;
     const scroll = parsePaneScroll({ x: fraction(el.scrollLeft, el.scrollWidth - el.clientWidth),
@@ -186,19 +203,28 @@ document.addEventListener('scroll', event => {
 }, true);
 ipcRenderer.on('action-sync:apply-scroll', (_e, id: string, sourceURL: string, raw: unknown) => {
   const page = current(), scroll = parsePaneScroll(raw);
-  if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) || !scroll) return;
+  if (!page || !session?.actions.scroll || id !== session.id || !sameActionPage(sourceURL, page) || !scroll) return;
   const el = scroll.target ? resolveScroll(scroll.target) : document.scrollingElement;
-  el?.scrollTo({ left: scroll.x * (el.scrollWidth - el.clientWidth), top: scroll.y * (el.scrollHeight - el.clientHeight), behavior: 'instant' });
+  if (!el) return;
+  replayedAt = Date.now();
+  el.scrollTo({ left: scroll.x * (el.scrollWidth - el.clientWidth), top: scroll.y * (el.scrollHeight - el.clientHeight), behavior: 'instant' });
 });
-ipcRenderer.on('action-sync:config', (_e, value) => { session = value ?? undefined; implicitEnter = undefined; });
+ipcRenderer.on('action-sync:config', (_e, value: typeof session | null) => {
+  if (session?.id !== value?.id) replayedAt = undefined;
+  if (session?.id !== value?.id || !value?.actions.click) implicitEnter = undefined;
+  if (session?.id !== value?.id || !value?.actions.scroll) scrollSource = undefined;
+  session = value ?? undefined;
+});
 ipcRenderer.on('action-sync:apply', (_e, id: string, sourceURL: string, raw: unknown) => {
   const page = current();
   const event = parsePaneAction(raw);
-  if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) || !event || applying) return;
+  if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) ||
+      !event || !session.actions[paneActionSyncKind(event)] || applying) return;
   const hits = new Set([event.target, ...(event.kind === 'click' ? event.alternatives ?? [] : [])]
     .map(resolve).filter((el): el is HTMLElement => Boolean(el)));
   const el = hits.size === 1 ? hits.values().next().value : undefined;
   if (!el || (el instanceof HTMLInputElement && ['file', 'hidden'].includes(el.type))) return;
+  replayedAt = Date.now();
   applying = true;
   try {
     if (event.kind === 'click') {

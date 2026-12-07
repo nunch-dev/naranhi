@@ -172,7 +172,7 @@ export function OptionsPage({
             <Card>
               <CardHeader>
                 <CardTitle>시작 및 동작</CardTitle>
-                <CardDescription>앱 실행 시 초기 상태와 반응형 동작 동기화 동작을 설정합니다.</CardDescription>
+                <CardDescription>앱을 시작할 때 열 주소와 보기 모드를 설정합니다.</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3.5">
                 <Separator />
@@ -246,18 +246,8 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">반응형 동작 동기화</strong>
-                    <span className="text-[13px] text-muted-foreground">기준 화면의 클릭·입력·스크롤·경로 이동을 다른 기기 화면에 자동 재실행합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">반응형 보기의 상단 도구 모음에서 스크롤, 클릭, 입력, 페이지 이동 동기화를 각각 켜거나 끌 수 있습니다.</span>
                   </div>
-                  <Switch
-                    id="option-action-sync"
-                    aria-label="반응형 동작 동기화"
-                    checked={settings.actionSyncEnabled}
-                    onCheckedChange={checked =>
-                      void onCommand('settings-update', { actionSyncEnabled: checked }).then(() =>
-                        onFeedback(checked ? '반응형 동작 동기화를 켰어요.' : '반응형 동작 동기화를 껐어요.')
-                      )
-                    }
-                  />
                 </div>
               </CardContent>
             </Card>

@@ -35,7 +35,7 @@ const defaultAppSettings: AppSettings = {
   showFoldGuides: true,
   scalePreset: 'standard',
   gridCompaction: 'vertical',
-  actionSyncEnabled: true,
+  syncActions: { scroll: true, click: true, input: true, navigation: true },
   defaultMode: 'responsive',
   defaultUrl: '',
   defaultDevices: [],
@@ -748,6 +748,8 @@ export function App() {
         mode={mode}
         urlValue={urlInput}
         notice={notice}
+        syncActions={paneState?.settings.syncActions ?? defaultAppSettings.syncActions}
+        syncReady={paneState?.settings.syncActions !== undefined}
         themePreference={themePreference}
         optionsOpen={optionsOpen}
         urlInputRef={urlInputRef}
@@ -758,6 +760,7 @@ export function App() {
         onUrlChange={setUrlInput}
         onOpenUrl={() => void command('open', urlInput)}
         onRefresh={() => void command('refresh')}
+        onSyncToggle={(kind, enabled) => void command('sync-toggle', kind, enabled)}
         onCycleTheme={() => {
           const next = themeOrder[(themeOrder.indexOf(themePreference) + 1) % themeOrder.length];
           void command('theme', next);

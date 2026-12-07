@@ -1,4 +1,5 @@
 import type { PageScheme } from '../shared/frame-conditions.ts';
+import type { SyncActions } from '../shared/settings.ts';
 
 export type DeviceScreen = { width: number; height: number; dpr: number };
 export type FoldAxis = 'vertical' | 'horizontal';
@@ -28,7 +29,7 @@ export type AppSettings = {
   showFoldGuides: boolean;
   scalePreset: ScalePreset;
   gridCompaction: GridCompactionMode;
-  actionSyncEnabled: boolean;
+  syncActions: SyncActions;
   defaultMode: 'responsive' | 'sessions';
   defaultUrl: string;
   defaultDevices: DeviceChoice[];

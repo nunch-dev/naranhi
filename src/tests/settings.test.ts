@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadSettings, saveSettings } from '../main/settings.ts';
-import { defaultSettings, parseCustomPreset, sanitizeSettings } from '../shared/settings.ts';
+import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeSettings } from '../shared/settings.ts';
 
 test('sanitizeSettings recovers safely from malformed payloads and invalid URLs', () => {
   const defaults = defaultSettings();
@@ -26,11 +26,30 @@ test('sanitizeSettings recovers safely from malformed payloads and invalid URLs'
   assert.equal(sanitized.showFoldGuides, true);
   assert.equal(sanitized.scalePreset, 'large');
   assert.equal(sanitized.gridCompaction, 'free');
-  assert.equal(sanitized.actionSyncEnabled, false);
+  assert.deepEqual(sanitized.syncActions, { scroll: false, click: false, input: false, navigation: false });
   assert.equal(sanitized.defaultMode, 'sessions');
   assert.equal(sanitized.defaultUrl, '');
   assert.deepEqual(sanitized.defaultDevices, defaults.defaultDevices);
   assert.deepEqual(sanitized.customPresets, []);
+});
+
+test('sync settings migrate legacy values and keep valid per-action overrides', () => {
+  const enabled = { scroll: true, click: true, input: true, navigation: true };
+  const disabled = { scroll: false, click: false, input: false, navigation: false };
+  for (const [raw, expected] of [
+    [{}, enabled],
+    [{ actionSyncEnabled: true }, enabled],
+    [{ actionSyncEnabled: false, syncActions: [] }, disabled],
+    [{ actionSyncEnabled: false, syncActions: { click: true, input: 'true', bogus: true } }, { ...disabled, click: true }],
+    [{ syncActions: { scroll: false, input: false, navigation: 0 } }, { ...enabled, scroll: false, input: false }],
+  ]) {
+    const settings = sanitizeSettings(raw);
+    assert.deepEqual(settings.syncActions, expected);
+    assert.equal(Object.hasOwn(settings, 'actionSyncEnabled'), false);
+  }
+  assert.equal(isSyncKind('navigation'), true);
+  assert.equal(isSyncKind('__proto__'), false);
+  assert.equal(isSyncKind('enter'), false);
 });
 
 test('parseCustomPreset validates bounds, foldable dimensions, and generates unique IDs', () => {
@@ -60,6 +79,7 @@ test('loadSettings and saveSettings persist settings on disk', async () => {
       theme: 'dark' as const,
       showFoldGuides: false,
       gridCompaction: 'free' as const,
+      syncActions: { scroll: false, click: true, input: false, navigation: true },
       defaultUrl: 'http://localhost:3000/',
       customPresets: [custom],
       defaultDevices: [{ id: custom.id, posture: 'closed' as const }],

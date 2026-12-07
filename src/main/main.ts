@@ -20,9 +20,9 @@ import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices, maxResponsivePanes } from '../shared/devices.ts';
 import type { DeviceChoice } from '../shared/devices.ts';
-import { defaultSettings, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
+import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
 import type { AppSettings } from '../shared/settings.ts';
-import { actionRecipients, actionPage, sameActionPage, parsePaneAction, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
+import { actionRecipients, actionPage, sameActionPage, parsePaneAction, paneActionSyncKind, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, recentlyReplayed, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
 
 const verify = process.argv.includes('--verify-desktop');
 if (verify) app.setPath('userData', join(app.getPath('temp'), 'pane-workbench-qa-' + randomUUID()));
@@ -57,6 +57,7 @@ type ActionSync = {
   // A leader commit waiting to be copied once the leader settles.
   follow?: { newDocument: boolean; timer: NodeJS.Timeout };
   leaderMutations: Map<string, number>; replayedAt: Map<string, number>;
+  navigationReplayAt: Map<string, number>;
 };
 let actionSync: ActionSync | undefined;
 let demo: Awaited<ReturnType<typeof startDemo>> | undefined;
@@ -123,10 +124,14 @@ function make(selection: Selection): Pane {
     }
   });
   view.webContents.on('will-navigate', (event) => {
-    // A follower takes documents only from the leader, so a replayed link or
-    // form submission never runs twice.
-    if (!safeNavigation(event.url) || (actionSync && actionSync.leader !== p.id && active.includes(p))) event.preventDefault();
-    else p.rendererNavigation = true;
+    const scope = active.includes(p) ? actionSync : undefined;
+    // With follow off, only suppress likely replay side effects, not a pane's
+    // own navigation. Trusted local interaction retires its replay marker.
+    const blocked = scope && (settings.syncActions.navigation
+      ? scope.leader !== p.id
+      : recentlyReplayed(scope.navigationReplayAt.get(p.id), Date.now()));
+    if (!safeNavigation(event.url) || blocked) event.preventDefault();
+    else p.rendererNavigation = Boolean(scope && settings.syncActions.navigation);
   });
   view.webContents.on('will-redirect', (event) => { if (!safeNavigation(event.url)) event.preventDefault(); });
   view.webContents.on('did-start-navigation', details => {
@@ -140,8 +145,12 @@ function make(selection: Selection): Pane {
   });
   view.webContents.on('did-navigate-in-page', (_event, _address, isMainFrame) => {
     if (!isMainFrame || !active.includes(p) || !actionSync) return;
+    const followed = p.rendererNavigation;
+    p.rendererNavigation = false;
     configureActionSync(p);
-    if (actionSync.leader === p.id) queueFollow(actionSync, false);
+    if (actionSync.leader === p.id && (followed || !recentlyReplayed(actionSync.navigationReplayAt.get(p.id), Date.now()))) {
+      queueFollow(actionSync, false);
+    }
     state();
   });
   view.webContents.on('did-navigate', () => {
@@ -149,7 +158,7 @@ function make(selection: Selection): Pane {
     // reach; a document the app opened in every frame is not reopened.
     const newDocument = Boolean(p.rendererNavigation);
     p.rendererNavigation = false;
-    if (actionSync?.leader === p.id) queueFollow(actionSync, newDocument);
+    if (newDocument && actionSync?.leader === p.id) queueFollow(actionSync, true);
   });
   view.webContents.on('did-start-loading', () => { p.error = ''; state(); });
   view.webContents.on('dom-ready', () => {
@@ -188,10 +197,10 @@ function readyWebPanes() {
 }
 function state() {
   if (!win || win.isDestroyed() || !ui?.webContents) return;
-  const reference = actionSync && active.find(p => p.id === actionSync?.leader);
+  const reference = settings.syncActions.navigation && actionSync ? active.find(p => p.id === actionSync?.leader) : undefined;
   ui.webContents.send('pane:state', {
     mode, url, settings,
-    actionEnabled: Boolean(actionSync),
+    actionEnabled: Boolean(actionSync && Object.values(settings.syncActions).some(Boolean)),
     actionAddress: actionSync && reference && !reference.contents.isDestroyed() && followableActionURL(reference.contents.getURL(), actionSync.origin),
     chromium: process.versions.chrome, maxPanes: maxResponsivePanes,
     presets: allDevicePresets(settings.customPresets).map(p => ({ id: p.id, name: p.name, group: p.group, mobile: p.mobile, closed: p.closed, open: p.open, fold: p.fold })),
@@ -371,6 +380,7 @@ function rebuild() {
   state();
 }
 async function load(p: Pane, target: string) {
+  p.rendererNavigation = false;
   try { await p.view.webContents.loadURL(target); } catch { /* did-fail-load reports main frame errors */ }
 }
 function configureActionSync(p: Pane) {
@@ -378,7 +388,7 @@ function configureActionSync(p: Pane) {
   if (contents.isDestroyed() || contents.isCrashed() || !p.ready) return;
   const scope = actionSync;
   contents.send('action-sync:config', scope && actionPage(contents.getURL())?.origin === scope.origin
-    ? { id: scope.id, origin: scope.origin } : null);
+    ? { id: scope.id, origin: scope.origin, actions: settings.syncActions } : null);
 }
 
 function scopedSender(e: IpcMainEvent, id: unknown, page: unknown) {
@@ -400,18 +410,25 @@ function frameNavigation(scope: ActionSync, pane: Pane, reference: Pane) {
 function startActionFrom(scope: ActionSync, pane: Pane) {
   if (scope.leader === pane.id || actionPage(pane.view.webContents.getURL())?.origin !== scope.origin) return;
   scope.leader = pane.id;
+  scope.leaderMutations.clear();
+  cancelFollow(scope);
+  state();
+}
+function cancelFollow(scope: ActionSync) {
   clearTimeout(scope.follow?.timer);
   scope.follow = undefined;
-  state();
 }
 function relayIntent(e: IpcMainEvent, id: unknown, page: unknown) {
   const sender = scopedSender(e, id, page);
-  if (sender) startActionFrom(sender.scope, sender.pane);
+  if (!sender) return;
+  sender.scope.replayedAt.delete(sender.pane.id);
+  sender.scope.navigationReplayAt.delete(sender.pane.id);
+  if (settings.syncActions.scroll || settings.syncActions.navigation) startActionFrom(sender.scope, sender.pane);
 }
 function relayAction(e: IpcMainEvent, id: unknown, page: unknown, raw: unknown) {
   const sender = scopedSender(e, id, page);
   const event = parsePaneAction(raw);
-  if (!sender || !event) return;
+  if (!sender || !event || !settings.syncActions[paneActionSyncKind(event)]) return;
   const { scope, pane, page: sourcePage } = sender;
   startActionFrom(scope, pane);
   const peers = readyWebPanes().filter(p => p !== pane && sameActionPage(sourcePage, p.view.webContents.getURL()))
@@ -420,6 +437,7 @@ function relayAction(e: IpcMainEvent, id: unknown, page: unknown, raw: unknown) 
   const now = Date.now();
   for (const { pane: recipient } of recipients) {
     if (event.kind !== 'input') scope.replayedAt.set(recipient.id, now);
+    scope.navigationReplayAt.set(recipient.id, now);
     recipient.view.webContents.send('action-sync:apply', scope.id, sourcePage, event);
   }
 }
@@ -427,14 +445,17 @@ function relayScroll(e: IpcMainEvent, id: unknown, page: unknown, raw: unknown) 
   const sender = scopedSender(e, id, page);
   const scroll = parsePaneScroll(raw);
   // Followers scroll as a result of this relay; only the leader's position counts.
-  if (!sender || !scroll || sender.scope.leader !== sender.pane.id) return;
+  if (!settings.syncActions.scroll || !sender || !scroll || sender.scope.leader !== sender.pane.id) return;
+  const now = Date.now();
   for (const p of readyWebPanes()) {
     if (p !== sender.pane && sameActionPage(sender.page, p.view.webContents.getURL())) {
+      sender.scope.navigationReplayAt.set(p.id, now);
       p.view.webContents.send('action-sync:apply-scroll', sender.scope.id, sender.page, scroll);
     }
   }
 }
 function queueFollow(scope: ActionSync, newDocument: boolean) {
+  if (!settings.syncActions.navigation) return;
   clearTimeout(scope.follow?.timer);
   // A replayed in-page route usually lands in the followers on its own; give it
   // a moment before reopening only the frames that did not get there.
@@ -444,7 +465,8 @@ function followLeader(scope: ActionSync) {
   const leader = active.find(p => p.id === scope.leader);
   const reference = leader?.view.webContents;
   // A leader still loading reports did-stop-loading, which queues this again.
-  if (actionSync !== scope || !scope.follow || !leader || !reference || reference.isDestroyed() || reference.isLoadingMainFrame()) return;
+  if (!settings.syncActions.navigation || actionSync !== scope || !scope.follow ||
+      !leader || !reference || reference.isDestroyed() || reference.isLoadingMainFrame()) return;
   const { newDocument } = scope.follow;
   scope.follow = undefined;
   for (const p of active) {
@@ -472,15 +494,23 @@ function repeatedFollowerMutation(details: Electron.OnBeforeRequestListenerDetai
     repeatsLeaderMutation({ leaderSentAt: scope.leaderMutations.get(key), replayedAt: scope.replayedAt.get(pane.id), now });
 }
 function syncResponsive() {
-  const origin = mode === 'responsive' && settings.actionSyncEnabled ? actionPage(url)?.origin : undefined;
+  const origin = mode === 'responsive' ? actionPage(url)?.origin : undefined;
   if (actionSync?.origin !== origin) {
     clearTimeout(actionSync?.follow?.timer);
-    actionSync = origin ? { id: randomUUID(), origin, leader: active[0]?.id ?? '', leaderMutations: new Map(), replayedAt: new Map() } : undefined;
+    actionSync = origin ? { id: randomUUID(), origin, leader: active[0]?.id ?? '', leaderMutations: new Map(), replayedAt: new Map(), navigationReplayAt: new Map() } : undefined;
+  }
+  if (actionSync && !settings.syncActions.navigation) {
+    cancelFollow(actionSync);
+    for (const pane of active) pane.rendererNavigation = false;
   }
   active.forEach(configureActionSync);
 }
+let settingsWrites = Promise.resolve();
 function persistSettings() {
-  void saveSettings(app.getPath('userData'), settings).catch(err => console.error('Failed to save settings', err));
+  const snapshot = settings;
+  settingsWrites = settingsWrites.then(() => saveSettings(app.getPath('userData'), snapshot))
+    .catch(err => console.error('Failed to save settings', err));
+  return settingsWrites;
 }
 function openOptionsInUI() {
   if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('pane:open-options');
@@ -554,6 +584,13 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     state();
     return;
   }
+  if (action === 'sync-toggle') {
+    if (!isSyncKind(payload) || typeof data !== 'boolean' || settings.syncActions[payload] === data) return;
+    settings = { ...settings, syncActions: { ...settings.syncActions, [payload]: data } };
+    syncResponsive();
+    state();
+    return persistSettings();
+  }
   if (action === 'settings-update') {
     if (!payload || typeof payload !== 'object') return;
     const patch = payload as Record<string, unknown>;
@@ -571,7 +608,6 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (patch.gridCompaction === 'vertical' || patch.gridCompaction === 'free') {
       next.gridCompaction = patch.gridCompaction;
     }
-    if (typeof patch.actionSyncEnabled === 'boolean') next.actionSyncEnabled = patch.actionSyncEnabled;
     if (patch.defaultMode === 'responsive' || patch.defaultMode === 'sessions') next.defaultMode = patch.defaultMode;
     if (typeof patch.defaultUrl === 'string') {
       const trimmed = patch.defaultUrl.trim();
@@ -679,6 +715,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     }
   } else if (action === 'open') {
     url = webURL(payload);
+    if (actionSync) cancelFollow(actionSync);
     syncResponsive();
     active.forEach(p => void load(p, url));
   } else if (action === 'layout') {
@@ -693,7 +730,8 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       selected.responsive.push(choice);
       active.push(pane);
       mount(pane);
-      const currentLeaderURL = actionSync && active.find(p => p.id === actionSync?.leader)?.view.webContents.getURL();
+      const currentLeaderURL = settings.syncActions.navigation && actionSync
+        ? active.find(p => p.id === actionSync?.leader)?.view.webContents.getURL() : undefined;
       const linkedURL = actionSync && currentLeaderURL && followableActionURL(currentLeaderURL, actionSync.origin);
       if (linkedURL || url) void load(pane, linkedURL || url);
     }
@@ -707,7 +745,13 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
       active.splice(payload, 1);
       selected.responsive.splice(payload, 1);
       closePane(p);
-      if (actionSync?.leader === p.id) actionSync.leader = active[0].id;
+      actionSync?.replayedAt.delete(p.id);
+      actionSync?.navigationReplayAt.delete(p.id);
+      if (actionSync?.leader === p.id) {
+        cancelFollow(actionSync);
+        actionSync.leaderMutations.clear();
+        actionSync.leader = active[0].id;
+      }
       bounds();
     }
     if (action === 'posture' && mode === 'responsive' && p.device && findDevice(p.device.id, settings.customPresets)?.open) {
@@ -729,7 +773,12 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (action === 'back') {
       const history = p.view.webContents.navigationHistory;
       if (history.canGoBack()) {
-        if (actionSync) startActionFrom(actionSync, p);
+        if (actionSync) {
+          actionSync.replayedAt.delete(p.id);
+          actionSync.navigationReplayAt.delete(p.id);
+          if (settings.syncActions.navigation) startActionFrom(actionSync, p);
+          p.rendererNavigation = settings.syncActions.navigation;
+        }
         history.goBack();
       }
     }

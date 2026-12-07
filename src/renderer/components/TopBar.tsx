@@ -1,15 +1,20 @@
 import * as React from 'react';
 import {
   ArrowRight,
+  ArrowUpDown,
   Columns2,
   Globe,
   Monitor,
   MonitorSmartphone,
   Moon,
+  MousePointer2,
   RefreshCw,
+  Route,
   Settings,
   Sun,
+  TextCursorInput,
 } from 'lucide-react';
+import type { SyncActions, SyncKind } from '../../shared/settings.ts';
 import type { ThemePreference } from '../types.ts';
 import { Button } from './ui/button.tsx';
 import { Input } from './ui/input.tsx';
@@ -22,10 +27,20 @@ const themeTooltips: Record<ThemePreference, string> = {
   dark: '테마: 다크 · 클릭하여 시스템으로 전환',
 };
 
+const syncControls = {
+  scroll: { label: '스크롤 동기화', Icon: ArrowUpDown },
+  click: { label: '클릭 동기화', Icon: MousePointer2 },
+  input: { label: '입력 동기화', Icon: TextCursorInput },
+  navigation: { label: '페이지 이동 동기화', Icon: Route },
+} satisfies Record<SyncKind, { label: string; Icon: typeof ArrowUpDown }>;
+const syncKinds = Object.keys(syncControls) as SyncKind[];
+
 export function TopBar({
   mode,
   urlValue,
   notice,
+  syncActions,
+  syncReady,
   themePreference,
   optionsOpen,
   urlInputRef,
@@ -33,12 +48,15 @@ export function TopBar({
   onUrlChange,
   onOpenUrl,
   onRefresh,
+  onSyncToggle,
   onCycleTheme,
   onToggleOptions,
 }: {
   mode: 'responsive' | 'sessions';
   urlValue: string;
   notice: string;
+  syncActions: SyncActions;
+  syncReady: boolean;
   themePreference: ThemePreference;
   optionsOpen: boolean;
   urlInputRef: React.RefObject<HTMLInputElement | null>;
@@ -46,6 +64,7 @@ export function TopBar({
   onUrlChange: (value: string) => void;
   onOpenUrl: () => void;
   onRefresh: () => void;
+  onSyncToggle: (kind: SyncKind, enabled: boolean) => void;
   onCycleTheme: () => void;
   onToggleOptions: () => void;
 }) {
@@ -84,7 +103,7 @@ export function TopBar({
               <span>반응형 보기</span>
             </Button>
           </StudioTooltip>
-          <StudioTooltip label="서로 다른 로그인 프로필로 나란히 비교" side="bottom">
+          <StudioTooltip label="서로 다른 로그인 프로필로 Pane Workbench 비교" side="bottom">
             <Button
               type="button"
               variant="ghost"
@@ -167,6 +186,32 @@ export function TopBar({
       </form>
 
       <div className="topbar-end flex shrink-0 items-center gap-1.5">
+        {mode === 'responsive' && (
+          <div role="group" aria-label="동작 동기화" className="mr-1.5 inline-flex gap-0.5">
+            {syncKinds.map(kind => {
+              const { label, Icon } = syncControls[kind];
+              const pressed = syncActions[kind];
+              return (
+                <StudioTooltip key={kind} label={label} side="bottom" avoidCollisions>
+                  <Button
+                    type="button"
+                    variant={pressed ? 'accentSoft' : 'outline'}
+                    size="icon"
+                    data-sync-kind={kind}
+                    aria-label={label}
+                    aria-pressed={pressed}
+                    disabled={!syncReady}
+                    onClick={() => onSyncToggle(kind, !pressed)}
+                    className={pressed ? 'border border-brand shadow-xs' : 'text-muted-foreground hover:text-foreground'}
+                  >
+                    <Icon className={pressed ? 'size-4 stroke-[2.5]' : 'size-4'} aria-hidden="true" />
+                  </Button>
+                </StudioTooltip>
+              );
+            })}
+          </div>
+        )}
+
         <StudioTooltip label={themeTip} side="bottom">
           <Button
             type="button"

@@ -7,13 +7,23 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type ScalePreset = 'compact' | 'standard' | 'large';
 export type GridCompaction = 'vertical' | 'free';
 
+export const syncKinds = ['scroll', 'click', 'input', 'navigation'] as const;
+export type SyncKind = typeof syncKinds[number];
+export type SyncActions = Readonly<Record<SyncKind, boolean>>;
+
+export function isSyncKind(value: unknown): value is SyncKind {
+  return syncKinds.some(kind => kind === value);
+}
+
+const defaultSyncActions: SyncActions = { scroll: true, click: true, input: true, navigation: true };
+
 export type AppSettings = {
   theme: ThemePreference;
   showGrid: boolean;
   showFoldGuides: boolean;
   scalePreset: ScalePreset;
   gridCompaction: GridCompaction;
-  actionSyncEnabled: boolean;
+  syncActions: SyncActions;
   defaultMode: Mode;
   defaultUrl: string;
   defaultDevices: DeviceChoice[];
@@ -29,7 +39,7 @@ export function defaultSettings(): AppSettings {
     showFoldGuides: true,
     scalePreset: 'standard',
     gridCompaction: 'vertical',
-    actionSyncEnabled: true,
+    syncActions: { ...defaultSyncActions },
     defaultMode: 'responsive',
     defaultUrl: '',
     defaultDevices: initialDevices.map(d => ({ ...d })),
@@ -150,6 +160,13 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   const defaults = defaultSettings();
   if (!raw || typeof raw !== 'object') return defaults;
   const input = raw as Record<string, unknown>;
+  const sync = input.syncActions;
+  const legacyDisabled = input.actionSyncEnabled === false;
+  const syncValue = (key: SyncKind) => {
+    const value = sync && typeof sync === 'object' && !Array.isArray(sync) && Object.hasOwn(sync, key)
+      ? (sync as Record<string, unknown>)[key] : undefined;
+    return typeof value === 'boolean' ? value : !legacyDisabled && defaults.syncActions[key];
+  };
   const customPresets = sanitizeCustomPresets(input.customPresets);
   let defaultUrl = '';
   if (typeof input.defaultUrl === 'string' && input.defaultUrl.trim()) {
@@ -165,7 +182,10 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     gridCompaction: input.gridCompaction === 'vertical' || input.gridCompaction === 'free'
       ? input.gridCompaction
       : defaults.gridCompaction,
-    actionSyncEnabled: typeof input.actionSyncEnabled === 'boolean' ? input.actionSyncEnabled : defaults.actionSyncEnabled,
+    syncActions: {
+      scroll: syncValue('scroll'), click: syncValue('click'),
+      input: syncValue('input'), navigation: syncValue('navigation'),
+    },
     defaultMode: input.defaultMode === 'sessions' || input.defaultMode === 'responsive' ? input.defaultMode : defaults.defaultMode,
     defaultUrl,
     defaultDevices: sanitizeDeviceChoices(input.defaultDevices, customPresets),

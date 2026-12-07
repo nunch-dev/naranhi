@@ -8,6 +8,10 @@ export type PaneAction =
   { kind: 'click' | 'enter'; target: ActionTarget; alternatives?: ActionTarget[]; credentialSubmit?: true } |
   { kind: 'input'; target: ActionTarget; value: string | string[] };
 
+export function paneActionSyncKind(action: PaneAction): Extract<SyncKind, 'click' | 'input'> {
+  return action.kind === 'enter' ? 'click' : action.kind;
+}
+
 export function actionPage(raw: string): URL | undefined {
   try {
     const url = new URL(raw);
@@ -108,6 +112,10 @@ export function followTarget(input: {
 export const replayWindowMs = 3000;
 const readOnlyMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+export function recentlyReplayed(replayedAt: number | undefined, now: number): boolean {
+  return replayedAt !== undefined && now - replayedAt <= replayWindowMs;
+}
+
 export function mutationKey(method: string, url: string): string | undefined {
   const upper = method.toUpperCase();
   if (!readOnlyMethods.has(upper)) return upper + ' ' + url;
@@ -116,8 +124,7 @@ export function mutationKey(method: string, url: string): string | undefined {
 // A follower that shares the leader's profile repeats the leader's change only
 // as a side effect of a replayed action; its own requests are left alone.
 export function repeatsLeaderMutation(input: { leaderSentAt?: number; replayedAt?: number; now: number }): boolean {
-  return input.leaderSentAt !== undefined && input.replayedAt !== undefined &&
-    input.now - input.leaderSentAt <= replayWindowMs && input.now - input.replayedAt <= replayWindowMs;
+  return recentlyReplayed(input.leaderSentAt, input.now) && recentlyReplayed(input.replayedAt, input.now);
 }
 
 // Layouts differ in length, so scroll positions travel as fractions of the
@@ -139,3 +146,4 @@ export function parsePaneScroll(raw: unknown): PaneScroll | undefined {
       typeof key !== 'string' || key.length > 400 || /[\x00-\x1f\x7f]/.test(key)) return;
   return { x, y, target: { tag, kind, key } };
 }
+import type { SyncKind } from './settings.ts';

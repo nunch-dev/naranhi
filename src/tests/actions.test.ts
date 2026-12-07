@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as sharedActions from '../shared/actions.ts';
 import ts from 'typescript';
+import type { SyncActions } from '../shared/settings.ts';
 import { actionRecipients, actionPage, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneAction, parsePaneScroll, repeatsLeaderMutation, replayWindowMs, sameActionPage } from '../shared/actions.ts';
 
 const origin = 'https://workbench-fixture.example';
@@ -31,7 +32,11 @@ function frame(href: string) {
   const sent: unknown[][] = [];
   const ipc = new Map<string, (...args: any[]) => unknown>();
   const listeners = new Map<string, (event: any) => void>();
-  const form = { action: origin + '/login', method:'post', elements:nodes, submits:0, requestSubmit() { this.submits++; } };
+  const form = { action: origin + '/login', method:'post', elements:nodes, submits:0, requestSubmit() {
+    const event = new Event('submit', { cancelable: true });
+    listeners.get('submit')?.(event);
+    if (!event.defaultPrevented) this.submits++;
+  } };
   class Base {
     children = []; textContent = ''; form = form; disabled = false;
     localName: string; attrs: Record<string,string>;
@@ -63,9 +68,13 @@ function frame(href: string) {
   const username = new Input('text','username');
   const password = new Input('password','password');
   const button = new Button();
-  const document = { activeElement: password, addEventListener: (type: string, fn: (e: any) => void) => listeners.set(type,fn),
+  const scrollingElement = {
+    scrollHeight: 110, clientHeight: 10, scrollWidth: 50, clientWidth: 50, scrollLeft: 0, scrollTop: 0,
+    scrollTo({ top }: { top: number }) { this.scrollTop = top; },
+  };
+  const document = { activeElement: password, scrollingElement, addEventListener: (type: string, fn: (e: any) => void) => listeners.set(type,fn),
     getElementsByTagName: (tag: string) => nodes.filter(node => node.localName === tag) };
-  const window = { top:null as unknown };
+  const window = { top:null as unknown, navigation: new EventTarget() };
   window.top = window;
   runInNewContext(preload, {
     exports: {},
@@ -74,13 +83,18 @@ function frame(href: string) {
       assert.equal(name, 'electron');
       return { ipcRenderer: { on: (name: string, cb: (...args: any[]) => void) => ipc.set(name,cb), send:(...args: unknown[])=>sent.push(args) } };
     },
-    document, window, location, URL, HTMLElement:Base, HTMLInputElement:Input, HTMLButtonElement:Button,
+    document, window, location, URL, Element:Base, HTMLElement:Base, HTMLInputElement:Input, HTMLButtonElement:Button,
     HTMLTextAreaElement:Textarea, HTMLSelectElement:Select, SVGElement:class {}, getComputedStyle: () => ({visibility:'visible'}),
+    requestAnimationFrame: (callback: () => void) => callback(),
     Event: class { type: string; constructor(type: string) { this.type = type; } }
   });
-  return { sent, username, password, button, form,
-    configure: () => ipc.get('action-sync:config')?.({}, {id:nonce, origin}),
+  const enabled = { scroll: true, click: true, input: true, navigation: true };
+  return { sent, username, password, button, form, scrollingElement,
+    events: () => sent.filter(([channel]) => channel === 'action-sync:event'),
+    configure: (options: Partial<SyncActions> = {}) => ipc.get('action-sync:config')?.({}, {id:nonce, origin, actions: {...enabled, ...options}}),
     apply: (id: string, src: string, event: unknown) => ipc.get('action-sync:apply')?.({},id,src,event),
+    applyScroll: (value: unknown) => ipc.get('action-sync:apply-scroll')?.({}, nonce, href, value),
+    navigate: () => window.navigation.dispatchEvent(new Event('navigate', { cancelable: true })),
     emit: (type: string, target: unknown, extra = {}) => listeners.get(type)?.({type, target,isTrusted:true,button:0,...extra}) };
 }
 
@@ -94,9 +108,10 @@ test('explicit action mode copies test credentials and a submit click to an inde
   a.emit('input',a.password);
   a.emit('click',a.button);
   a.emit('submit',a.form,{submitter:a.button});
-  assert.equal(a.sent.length,3);
-  assert.equal((a.sent[2][3] as {credentialSubmit?:boolean}).credentialSubmit,true);
-  for (const [,id,page,event] of a.sent) {
+  const actions = a.events();
+  assert.equal(actions.length,3);
+  assert.equal((actions[2][3] as {credentialSubmit?:boolean}).credentialSubmit,true);
+  for (const [,id,page,event] of actions) {
     const parsed = parsePaneAction(event)!;
     const { recipients } = actionRecipients(parsed, 'profile-a', [{ partition: 'profile-b', frame: b }]);
     for (const peer of recipients) peer.frame.apply(id as string,page as string,event);
@@ -106,8 +121,8 @@ test('explicit action mode copies test credentials and a submit click to an inde
   assert.equal(b.button.clicks,1);
   assert.equal(b.form.submits,1);
   assert.equal(b.sent.length,0);
-  b.apply('old',url,a.sent[2][3]);
-  b.apply(nonce,'https://unrelated.test/login',a.sent[2][3]);
+  b.apply('old',url,actions[2][3]);
+  b.apply(nonce,'https://unrelated.test/login',actions[2][3]);
   assert.equal(b.button.clicks,1);
 });
 
@@ -128,6 +143,65 @@ test('buttonless submit forwards once, while synthetic input and clicks never ec
   b.apply(id as string,page as string,event);
   assert.equal(b.form.submits,1);
   assert.equal(b.button.clicks,0);
+});
+
+test('a live click toggle gates click and implicit Enter without disabling input', () => {
+  const source = frame(url), peer = frame(url);
+  source.configure({ click: false }); peer.configure({ click: false });
+  source.password.value = 'fixture';
+  source.emit('input', source.password);
+  source.emit('click', source.button);
+  source.emit('keydown', source.password, { key: 'Enter' });
+  source.emit('submit', source.form, { submitter: null });
+  const clickTarget = { tag: 'button', kind: 'aria-label', key: 'Sign in', variant: `submit||${url.split('?')[0]}|post` };
+  const inputTarget = { tag: 'input', kind: 'name', key: 'password', variant: `password||${url.split('?')[0]}|post` };
+  peer.apply(nonce, url, { kind: 'click', target: clickTarget });
+  peer.apply(nonce, url, { kind: 'enter', target: inputTarget });
+  assert.equal(peer.button.clicks, 0);
+  assert.equal(peer.form.submits, 0);
+  const actions = source.events();
+  assert.deepEqual(actions.map(([, , , action]) => parsePaneAction(action)?.kind), ['input']);
+  peer.apply(nonce, url, actions[0][3]);
+  assert.equal(peer.password.value, 'fixture');
+
+  source.configure({ input: false }); peer.configure({ input: false });
+  source.password.value = 'not mirrored';
+  source.emit('input', source.password);
+  source.emit('click', source.button);
+  assert.deepEqual(source.events().map(([, , , action]) => parsePaneAction(action)?.kind), ['input', 'click']);
+  peer.apply(nonce, url, { kind: 'input', target: inputTarget, value: 'not mirrored' });
+  peer.apply(nonce, url, source.events()[1][3]);
+  assert.equal(peer.button.clicks, 1);
+  assert.equal(peer.password.value, 'fixture');
+});
+
+test('scroll sync can be toggled without enabling click, input, or navigation', () => {
+  const pane = frame(url);
+  pane.configure({ click: false, input: false, navigation: false, scroll: false });
+  pane.scrollingElement.scrollTop = 25;
+  pane.emit('scroll', null);
+  pane.applyScroll({ x: 0, y: 0.75 });
+  assert.deepEqual(pane.sent, []);
+  assert.equal(pane.scrollingElement.scrollTop, 25);
+  pane.configure({ click: false, input: false, navigation: false, scroll: true });
+  pane.emit('scroll', null);
+  assert.deepEqual(pane.sent[0]?.[3], { x: 0, y: 0.25 });
+  pane.applyScroll({ x: 0, y: 0.75 });
+  assert.equal(pane.scrollingElement.scrollTop, 75);
+});
+
+test('navigation off suppresses replayed submit and route effects but permits local intent', () => {
+  const pane = frame(url);
+  pane.configure({ navigation: false });
+  const target = { tag: 'input', kind: 'name', key: 'password', variant: `password||${url.split('?')[0]}|post` };
+  assert.equal(pane.navigate(), true);
+  pane.apply(nonce, url, { kind: 'enter', target });
+  assert.equal(pane.form.submits, 0);
+  assert.equal(pane.navigate(), false);
+  pane.emit('keydown', pane.password, { key: 'Tab', isTrusted: false });
+  assert.equal(pane.navigate(), false);
+  pane.emit('keydown', pane.password, { key: 'Tab' });
+  assert.equal(pane.navigate(), true);
 });
 
 test('passive navigation reports divergence without choosing a navigation command', () => {
@@ -189,8 +263,8 @@ test('a click can resolve through a secondary descriptor on another layout', () 
   a.button.attrs['data-testid'] = 'desktop-only';
   b.button.attrs['data-testid'] = 'mobile-only';
   a.emit('click', a.button);
-  assert.equal(a.sent.length, 1);
-  const [,id,page,event] = a.sent[0];
+  assert.equal(a.events().length, 1);
+  const [,id,page,event] = a.events()[0];
   b.apply(id as string,page as string,event);
   assert.equal(b.button.clicks,1);
 });
@@ -202,7 +276,7 @@ test('login submission is replayed at most once per independent storage partitio
   source.password.type = 'text';
   source.password.autocomplete = 'current-password';
   source.emit('click', source.button);
-  const [,id,page,event] = source.sent[0];
+  const [,id,page,event] = source.events()[0];
   const parsed = parsePaneAction(event);
   assert.ok(parsed && parsed.kind === 'click' && parsed.credentialSubmit);
   const peers = [
