@@ -56,11 +56,11 @@ export async function composeResponsiveCapture(captures: readonly Capture[]): Pr
     height = Math.max(height, frame.height + 54 + 2 * gap);
     return position;
   });
-  // Guard the canvas allocation without changing the number of live frames.
+  // 활성 프레임 수에 영향을 주지 않고 캔버스 할당량만 제한합니다.
   if (width > 32767 || width * height > 64_000_000) {
     throw new CaptureAllError('캡처 이미지가 너무 커요. 프레임 수를 줄인 뒤 다시 시도해 주세요.');
   }
-  // A local-only sandbox for Canvas text and PNG encoding; no app preload or remote pages.
+  // Canvas 텍스트 렌더링과 PNG 인코딩만을 위한 로컬 전용 샌드박스입니다(앱 프리로드나 원격 페이지 없음).
   const compositor = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
@@ -141,8 +141,8 @@ export function createCaptureAllRunner(deps: CaptureAllDeps) {
           await pane.emulationTask;
           if (!available()) throw new CaptureAllError('캡처하는 동안 프레임이 변경됐어요. 다시 시도해 주세요.');
           if (!debug.isAttached()) debug.attach('1.3');
-          // The preview surface can be clipped, scaled down or still 0×0 for a
-          // never-shown frame. CDP paints the live page without revealing it.
+          // 미리보기 영역은 잘리거나 축소되어 있거나, 한 번도 표시되지 않은 프레임의 경우 0×0일 수 있습니다.
+          // CDP는 화면에 드러내지 않고도 실제 페이지를 그립니다.
           resized = true;
           await debug.sendCommand('Emulation.setDeviceMetricsOverride', { ...metrics.params, dontSetVisibleSize: false });
           const { data } = await debug.sendCommand('Page.captureScreenshot', {
@@ -171,7 +171,7 @@ export function createCaptureAllRunner(deps: CaptureAllDeps) {
         } finally {
           try {
             if (resized && !contents.isDestroyed() && !contents.isCrashed() && debug.isAttached()) {
-              // Clearing also releases the temporary native surface size.
+              // 오버라이드 해제는 임시 네이티브 표면 크기도 함께 반환합니다.
               pane.appliedMetrics = undefined;
               await debug.sendCommand('Emulation.clearDeviceMetricsOverride');
             }
@@ -179,8 +179,8 @@ export function createCaptureAllRunner(deps: CaptureAllDeps) {
             pane.capturing = false;
             if (deps.getActive().includes(pane) && deps.getMode() === 'responsive' && !owner.isDestroyed()) {
               deps.updateBounds();
-              // Overlay and drag paths hide the view without applying preview
-              // metrics; restore those too when capture ran on a hidden canvas.
+              // 오버레이 및 드래그 경로는 미리보기 메트릭을 적용하지 않고 뷰를 숨깁니다.
+              // 숨겨진 캔버스에서 캡처가 실행된 경우 해당 메트릭도 복원합니다.
               const scene = deps.getFrameScene();
               if (deps.isOverlayOpen() || scene?.dragging) {
                 requestEmulation(pane, frameMetrics(pane, scene?.frames.get(pane.id), deps.getSettings().customPresets));

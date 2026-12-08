@@ -33,7 +33,7 @@ export async function verifySyncToggles(shell: WebContents, source: WebContents,
   };
   await Promise.all([source, peer].map(page => page.executeJavaScript(`
     document.body.style.minHeight='6000px'; window.qaSyncClicks=0;
-    // Keep the test target under the pointer at every preview zoom and scroll offset.
+    // 모든 미리보기 배율과 스크롤 오프셋에서 테스트 대상이 포인터 아래에 위치하도록 유지합니다.
     ${button}.style.cssText='position:fixed;top:0;left:0;margin:0;width:96px;height:64px;z-index:100';
     ${button}.addEventListener('click', () => {window.qaSyncClicks++});
   `)));

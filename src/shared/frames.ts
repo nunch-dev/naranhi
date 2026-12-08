@@ -3,13 +3,13 @@ export type FrameRect = FrameSize & { x: number; y: number };
 
 export const MIN_FRAME_WIDTH = 360;
 
-// Each device opens at a fixed zoom the user can then drag larger or smaller.
+// 각 기기는 고정된 배율로 열리며, 이후 사용자가 드래그로 키우거나 줄일 수 있습니다.
 export function defaultFrameScale(screen: FrameSize) {
   return screen.width < 520 ? 0.8 : screen.width < 1000 ? 0.6 : 0.5;
 }
 
-// Clamp only the displayed scale. The preset dimensions used by the site
-// remain unchanged when a card is resized, scrolled, or moved to another row.
+// 화면에 표시되는 배율만 제한합니다. 카드를 리사이즈·스크롤하거나 다른 행으로 이동해도
+// 사이트가 사용하는 프리셋 해상도는 변하지 않습니다.
 export function fitFrame(screen: FrameSize, available: FrameSize, requested: number) {
   const ceiling = Math.max(0, Math.min(2, available.width / screen.width, available.height / screen.height));
   const floor = Math.min(ceiling, Math.max(0.12, MIN_FRAME_WIDTH / screen.width));
@@ -71,8 +71,8 @@ export function frameRect(value: unknown): FrameRect | undefined {
 export type VisibleFrameBounds = FrameRect & { offsetX: number; offsetY: number };
 
 export function visibleFrameBounds(rect: FrameRect, viewport: FrameSize): VisibleFrameBounds | undefined {
-  // Clip partially off-screen frames inside a native container view so they stay visible
-  // without overlapping the app toolbar or losing page alignment.
+  // 화면 밖으로 일부 벗어난 프레임도 앱 도구 모음을 가리거나 페이지 정렬을 흐트러뜨리지 않고
+  // 계속 보이도록 네이티브 컨테이너 뷰 안에서 잘라냅니다.
   const left = Math.max(0, rect.x);
   const top = Math.max(0, rect.y);
   const right = Math.min(viewport.width, rect.x + rect.width);

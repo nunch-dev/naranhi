@@ -5,7 +5,7 @@ import { paneGrid } from '../shared/model.ts';
 
 type Frame = { id: string; view: WebContentsView; clip: View };
 
-// Called with the two live foldable frames from the desktop fixture.
+// 데스크톱 픽스처의 실제 폴더블 프레임 두 개를 인자로 받아 호출됩니다.
 export async function verifyConsole(shell: WebContents, folded: Frame, unfolded: Frame) {
   const ui = (js: string) => shell.executeJavaScript(js);
   const click = (id: string) => ui(`document.querySelector(${JSON.stringify(id)}).click()`);
@@ -77,8 +77,8 @@ export async function verifyConsole(shell: WebContents, folded: Frame, unfolded:
   const frontend = folded.view.webContents.devToolsWebContents;
   assert.ok(frontend);
   await until(() => frontend.executeJavaScript(`!!document.querySelector('.inspector-view, .root-view')`), 'Chromium inspector must render');
-  // Drive the detached frontend's own target, not the host's emulation
-  // debugger. Only the local desktop fixture is loaded in verification mode.
+  // 호스트의 에뮬레이션 디버거가 아니라 분리된 개발자 도구 프론트엔드의 자체 타깃을 제어합니다.
+  // 검증 모드에서는 로컬 데스크톱 픽스처만 로드됩니다.
   const editResult = await frontend.executeJavaScript(`(async () => {
     const SDK = await import(new URL('core/sdk/sdk.js', location.href).href);
     const target = SDK.TargetManager.TargetManager.instance().primaryPageTarget();

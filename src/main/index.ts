@@ -9,7 +9,7 @@ import { createWorkbenchController } from './panes/workbench-state.ts';
 import { setupMenu } from './window/menu.ts';
 
 const verify = process.argv.includes('--verify-desktop');
-// Keep existing settings and browser profiles when the product name changes.
+// 제품 이름이 바뀌더라도 기존 설정과 브라우저 프로필을 유지합니다.
 const dataPath = verify
   ? join(app.getPath('temp'), 'naranhi-qa-' + randomUUID())
   : join(app.getPath('appData'), 'pane-workbench');

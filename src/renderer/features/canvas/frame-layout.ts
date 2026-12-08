@@ -28,8 +28,8 @@ export function frameCapacity(canvas: FrameSize, jumpHeight: number): FrameSize 
   };
 }
 
-// Sizes every preview, orders the strip (an unconfirmed move wins over the
-// incoming order), and keeps a dragged card at its origin while the rest preview the drop.
+// 모든 미리보기의 크기를 계산하고 스트립 순서를 정하며(미확정 이동이 수신된 순서보다 우선),
+// 드래그 중인 카드는 원래 위치에 둔 채 나머지 카드가 드롭 위치를 미리 보여주도록 배치합니다.
 export function layoutFrames({
   items,
   capacity,

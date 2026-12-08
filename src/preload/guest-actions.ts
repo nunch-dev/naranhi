@@ -1,5 +1,5 @@
-// Bundled with the shared action validator. This preload is isolated and
-// exposes no API to the page. Credential values are relayed only by IPC.
+// 공용 액션 검증기와 함께 번들링됩니다. 이 프리로드는 격리되어 있으며
+// 페이지에 API를 노출하지 않습니다. 자격 증명 값은 IPC를 통해서만 전달됩니다.
 import { ipcRenderer } from 'electron';
 import { actionPage, paneActionSyncKind, parsePaneAction, parsePaneScroll, recentlyReplayed, sameActionPage } from '../shared/actions.ts';
 import type { ActionTarget, PaneAction, ScrollTarget } from '../shared/actions.ts';
@@ -25,7 +25,7 @@ function readable(value: string) { return value.trim().replace(/\s+/g, ' '); }
 function variant(el: HTMLElement) {
   const control = el instanceof HTMLInputElement || el instanceof HTMLButtonElement ? el.type : '';
   const form = el instanceof HTMLInputElement || el instanceof HTMLButtonElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.form : null;
-  // Never put a query (potential secrets, tokens) in a descriptor.
+  // 쿼리 문자열(잠재적 비밀값, 토큰)은 디스크립터에 절대 포함하지 않습니다.
   let formTarget = '';
   if (form) {
     try { const u = new URL(form.action, location.href); formTarget = u.origin + u.pathname; }
@@ -113,8 +113,8 @@ function publishIntent(event: Event) {
   replayedAt = undefined;
   ipcRenderer.send(IPC_CHANNELS.actionSyncIntent, session.id, page);
 }
-// Electron's main-frame navigation hook cannot cancel in-page history
-// changes. Use the native Navigation API here; never replace page APIs.
+// Electron의 메인 프레임 내비게이션 훅은 페이지 내 히스토리 변경을 취소할 수 없습니다.
+// 여기서는 네이티브 Navigation API를 사용하며, 페이지 API는 절대 덮어쓰지 않습니다.
 const navigation = (window as Window & { navigation?: EventTarget }).navigation;
 navigation?.addEventListener('navigate', event => {
   const userInitiated = 'userInitiated' in event && event.userInitiated === true;
@@ -122,7 +122,7 @@ navigation?.addEventListener('navigate', event => {
       (applying || (!userInitiated && recentlyReplayed(replayedAt, Date.now())))) event.preventDefault();
 });
 document.addEventListener('pointerdown', publishIntent, true);
-// Scrolling a frame by hand makes it the one the others follow.
+// 프레임을 직접 스크롤하면 해당 프레임이 다른 프레임이 따라가는 리더가 됩니다.
 for (const type of ['wheel', 'touchstart'] as const) document.addEventListener(type, publishIntent, { capture: true, passive: true });
 document.addEventListener('click', event => {
   publishIntent(event);
@@ -145,8 +145,8 @@ document.addEventListener('keydown', event => {
 }, true);
 document.addEventListener('submit', event => {
   if (applying && session && !session.actions.navigation) event.preventDefault();
-  // An implicit submission with a submit button already generates a click.
-  // Only relay the buttonless form case here, never both events.
+  // 제출 버튼이 있는 암묵적 제출은 이미 click 이벤트를 발생시킵니다.
+  // 두 이벤트를 중복 전달하지 않고 버튼이 없는 폼 제출만 여기서 전달합니다.
   const intent = implicitEnter;
   implicitEnter = undefined;
   if (event.isTrusted && !event.submitter && intent && Date.now() - intent.at <= 500 &&
@@ -157,8 +157,8 @@ function scrollRange(el: Element) {
   return /auto|scroll|overlay/.test(style.overflowY + ' ' + style.overflowX)
     ? Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth) : 0;
 }
-// Scanning every element is costly during a scroll, so keep the result until
-// the element leaves the page or stops scrolling.
+// 스크롤 도중 모든 요소를 매번 스캔하면 비용이 크므로,
+// 해당 요소가 페이지에서 사라지거나 스크롤이 멈출 때까지 결과를 유지합니다.
 let primaryScroller: Element | undefined;
 function primary() {
   if (primaryScroller?.isConnected && scrollRange(primaryScroller) > 0) return primaryScroller;
@@ -230,8 +230,8 @@ ipcRenderer.on(IPC_CHANNELS.actionSyncApply, (_e, id: string, sourceURL: string,
   applying = true;
   try {
     if (event.kind === 'click') {
-      // Deliver the click handler without shifting keyboard focus away from
-      // the source frame or opening another OS picker for editable controls.
+      // 소스 프레임에서 키보드 포커스를 빼앗거나 편집 가능한 컨트롤의
+      // OS 선택 창을 또 열지 않도록 클릭 핸들러만 전달합니다.
       if (editable(el)) el.dispatchEvent(new MouseEvent('click', { bubbles:true, composed:true, cancelable:true }));
       else el.click();
     } else if (event.kind === 'enter') {

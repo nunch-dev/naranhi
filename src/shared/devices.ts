@@ -1,5 +1,5 @@
-// Approximate CSS viewport presets, not the physical pixels or real browser chrome.
-// Fold sizes use the display proportions published by the device maker.
+// 물리적 픽셀이나 실제 브라우저 크롬이 아닌 근사 CSS 뷰포트 프리셋입니다.
+// 폴더블 크기는 기기 제조사가 공개한 화면 비율을 따릅니다.
 export type Orientation = 'portrait' | 'landscape';
 export type Posture = 'closed' | 'open';
 export type FoldAxis = 'vertical' | 'horizontal';
@@ -9,7 +9,7 @@ export type FoldGuide = Readonly<{
   hingeWidth?: number;
 }>;
 export type Screen = Readonly<{ width: number; height: number; dpr: number }>;
-// Browser identity a preset presents; presets without one follow their mobile flag.
+// 프리셋이 사용하는 브라우저 정체성입니다. 지정되지 않은 프리셋은 mobile 플래그를 따릅니다.
 export type Platform = 'ios' | 'ipados' | 'android' | 'macos';
 export type Device = Readonly<{
   id: string;
@@ -45,7 +45,7 @@ export const devicePresets: readonly Device[] = [
   on('ios', plain('iphone-17', 'iPhone 17', 'iPhone / iPad', 402, 874, 3)),
   on('ipados', plain('ipad-mini', 'iPad mini', 'iPhone / iPad', 744, 1133, 2)),
   on('ipados', plain('ipad-11', 'iPad Pro 11″ (M4)', 'iPhone / iPad', 834, 1210, 2)),
-  // Approximate scaled CSS workspace, not the panel resolution or a browser viewport measurement.
+  // 패널 해상도나 브라우저 뷰포트 측정값이 아닌 배율이 적용된 근사 CSS 작업 영역입니다.
   on('macos', plain('macbook-air-m1', 'MacBook Air 13″ (M1)', 'Mac', 1440, 900, 2, false)),
   on('macos', plain('imac-24-m4', 'iMac 24″ (M4)', 'Mac', 2240, 1260, 2, false)),
   plain('galaxy-s23', 'Galaxy S23', 'Galaxy / Android', 360, 780, 3),
@@ -143,13 +143,13 @@ export function deviceScreen(preset: Device, posture: Posture, orientation?: Ori
 }
 export type BrowserIdentity = Readonly<{
   userAgent: string;
-  // Chromium low-entropy client hints; null means the browser (Safari) sends none.
+  // Chromium 저엔트로피 클라이언트 힌트입니다. null은 브라우저(Safari)가 이를 전송하지 않음을 뜻합니다.
   hints: Readonly<{ mobile: boolean; platform: string }> | null;
 }>;
-// Default browser on each platform: Safari on Apple mobile (iPadOS asks for the desktop
-// site by default), Chrome elsewhere. Strings follow the frozen/reduced UA formats.
+// 플랫폼별 기본 브라우저: Apple 모바일은 Safari(iPadOS는 기본적으로 데스크톱 사이트 요청),
+// 그 외 플랫폼은 Chrome을 사용합니다. 문자열은 고정/축소된 UA 형식을 따릅니다.
 export function deviceIdentity(preset: Device, chromeVersion: string): BrowserIdentity {
-  // Android tablets drop "Mobile"; foldables keep the phone UA even when open.
+  // Android 태블릿은 "Mobile"을 제외하며, 폴더블은 펼친 상태에서도 휴대폰 UA를 유지합니다.
   const phone = Math.min(preset.closed.width, preset.closed.height) < 600;
   return platformIdentity(preset.platform ?? (preset.mobile ? 'android' : 'macos'), phone, chromeVersion);
 }
@@ -172,7 +172,7 @@ export function platformIdentity(platform: Platform, phone: boolean, chromeVersi
     hints: { mobile: phone, platform: 'Android' },
   };
 }
-// Quick picks for the custom UA editor, one per default browser identity.
+// 사용자 지정 UA 편집기의 빠른 선택 목록으로, 기본 브라우저 정체성당 하나씩 제공합니다.
 export function commonUserAgents(chromeVersion: string): { id: string; label: string; userAgent: string }[] {
   return ([
     ['iphone', 'iPhone Safari', 'ios', true],

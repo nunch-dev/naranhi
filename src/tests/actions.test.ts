@@ -274,7 +274,7 @@ test('a click can resolve through a secondary descriptor on another layout', () 
 test('login submission is replayed at most once per independent storage partition', () => {
   const source = frame(url), shared = frame(url), independent = frame(url), secondIndependent = frame(url);
   source.configure(); shared.configure(); independent.configure(); secondIndependent.configure();
-  // Users can unmask the password without changing the purpose of the form.
+  // 사용자가 비밀번호 표시를 전환해도 폼의 목적은 바뀌지 않습니다.
   source.password.type = 'text';
   source.password.autocomplete = 'current-password';
   source.emit('click', source.button);

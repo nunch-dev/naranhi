@@ -62,14 +62,13 @@ export function responsiveMetrics(
   const size = { width: target.width, height: target.height };
   const scale = Math.min(1, bounds.width / size.width, bounds.height / size.height);
   if (!Number.isFinite(scale) || scale <= 0) return null;
-  // Parameters of the DevTools protocol's Emulation.setDeviceMetricsOverride.
+  // DevTools 프로토콜의 Emulation.setDeviceMetricsOverride 파라미터입니다.
   return {
     key: [size.width, size.height, target.dpr, mobile, scale].join(':'),
     params: {
       width: size.width, height: size.height, screenWidth: size.width, screenHeight: size.height,
       deviceScaleFactor: target.dpr, mobile, scale,
-      // Keep the native view at the frame's bounds; otherwise the page paints
-      // its background over the canvas at the full device size.
+      // 네이티브 뷰를 프레임 경계에 맞춰 유지합니다. 그렇지 않으면 페이지가 전체 기기 크기로 캔버스 위에 배경을 그립니다.
       dontSetVisibleSize: true
     }
   };

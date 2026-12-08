@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import type { WebContents } from 'electron';
 
-// Exercise the shell controls, then read CSS media queries from the actual
-// documents. A changed card label or preview zoom alone must not pass.
+// 셸 컨트롤을 조작한 뒤 실제 문서에서 CSS 미디어 쿼리 결과를 읽습니다.
+// 카드 라벨이나 미리보기 배율만 바뀌어서는 통과로 인정하지 않습니다.
 export async function verifyFrameConditions(shell: WebContents, pages: WebContents[]) {
   const [phone, tablet, desktop] = pages;
   const ui = (code: string) => shell.executeJavaScript(code);

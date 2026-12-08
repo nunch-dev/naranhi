@@ -131,7 +131,7 @@ export function createActionSyncController(deps: ActionSyncDeps) {
     const sender = scopedSender(e, id, page);
     const scroll = parsePaneScroll(raw);
     const { syncActions } = deps.getSettings();
-    // Followers scroll as a result of this relay; only the leader's position counts.
+    // 팔로워는 이 전달의 결과로 스크롤되므로 리더의 위치만 기준으로 삼습니다.
     if (!syncActions.scroll || !sender || !scroll || sender.scope.leader !== sender.pane.id) return;
     const now = Date.now();
     for (const p of deps.getReadyPanes()) {
@@ -147,7 +147,7 @@ export function createActionSyncController(deps: ActionSyncDeps) {
     const active = deps.getActive();
     const leader = active.find(p => p.id === scope.leader);
     const reference = leader?.view.webContents;
-    // A leader still loading reports did-stop-loading, which queues this again.
+    // 아직 로딩 중인 리더는 did-stop-loading에서 이 동작을 다시 예약합니다.
     if (
       !syncActions.navigation ||
       actionSync !== scope ||
@@ -178,8 +178,8 @@ export function createActionSyncController(deps: ActionSyncDeps) {
   function queueFollow(scope: ActionSync, newDocument: boolean) {
     if (!deps.getSettings().syncActions.navigation) return;
     clearTimeout(scope.follow?.timer);
-    // A replayed in-page route usually lands in the followers on its own; give it
-    // a moment before reopening only the frames that did not get there.
+    // 재현된 페이지 내 경로 이동은 보통 팔로워에서도 자체 처리되므로,
+    // 잠시 기다린 뒤 도달하지 못한 프레임만 다시 엽니다.
     scope.follow = {
       newDocument: newDocument || Boolean(scope.follow?.newDocument),
       timer: setTimeout(() => followLeader(scope), 250),
@@ -200,7 +200,7 @@ export function createActionSyncController(deps: ActionSyncDeps) {
       scope.leaderMutations.set(key, now);
       return false;
     }
-    // Another profile is another session, so its change is its own.
+    // 다른 프로필은 별도 세션이므로 해당 변경은 자체 요청으로 유지합니다.
     const leader = active.find(p => p.id === scope.leader);
     return (
       leader?.profile === pane.profile &&

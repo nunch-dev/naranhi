@@ -18,7 +18,7 @@ export function actionPage(raw: string): URL | undefined {
     if (url.username || url.password) return;
     if (url.protocol === 'https:' ||
         (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) return url;
-  } catch { /* not a web page */ }
+  } catch { /* 웹 페이지가 아님 */ }
 }
 
 export function sameActionPage(a: string, b: string): boolean {
@@ -47,8 +47,8 @@ export function parsePaneAction(raw: unknown): PaneAction | undefined {
   }
 }
 
-// A credential form issues or replaces a session for its browser profile.
-// Acting on two frames in the same partition would submit the same login twice.
+// 자격 증명 폼은 해당 브라우저 프로필의 세션을 새로 발급하거나 교체합니다.
+// 같은 파티션의 두 프레임에 동시에 적용하면 동일한 로그인이 두 번 제출됩니다.
 export function actionRecipients<T extends { partition: string }>(
   action: PaneAction, sourcePartition: string, peers: T[],
 ): { recipients: T[]; skipped: T[] } {
@@ -72,8 +72,8 @@ function parseTarget(target: unknown): ActionTarget | undefined {
   return { tag, kind: keyKind, key, variant };
 }
 
-// The replay fallback copies a settled GET destination, not request bodies,
-// credentials embedded in a URL, or an OAuth/SSO callback to another profile.
+// 재현 폴백은 요청 본문, URL에 포함된 자격 증명, 또는 다른 프로필로의
+// OAuth/SSO 콜백이 아니라 확정된 GET 목적지만 복사합니다.
 export function followableActionURL(raw: string, origin: string): string | undefined {
   if (raw.length > 4096) return;
   const page = actionPage(raw);
@@ -98,10 +98,9 @@ export function compareNavigation(input: {
   return sameActionPage(input.current, input.reference) ? 'same' : 'different';
 }
 
-// Followers never navigate a document on their own, so a new document in the
-// leader is reopened even on the same address (a server can answer a form
-// there). An in-page route change is reopened only when the follower's own
-// replay did not already reach it.
+// 팔로워는 스스로 문서를 탐색하지 않으므로 리더에서 열린 새 문서는 같은 주소라도
+// 다시 엽니다(서버가 폼 제출에 응답할 수 있음). 페이지 내 경로 변경은
+// 팔로워의 자체 재현이 아직 해당 주소에 도달하지 못한 경우에만 다시 엽니다.
 export function followTarget(input: {
   origin: string; current: string; reference: string; newDocument: boolean;
 }): string | undefined {
@@ -121,15 +120,15 @@ export function mutationKey(method: string, url: string): string | undefined {
   if (!readOnlyMethods.has(upper)) return upper + ' ' + url;
 }
 
-// A follower that shares the leader's profile repeats the leader's change only
-// as a side effect of a replayed action; its own requests are left alone.
+// 리더와 프로필을 공유하는 팔로워는 재현된 동작의 부수 효과인 경우에만
+// 리더의 변경 요청을 중복 차단하며, 팔로워 자체의 요청은 그대로 둡니다.
 export function repeatsLeaderMutation(input: { leaderSentAt?: number; replayedAt?: number; now: number }): boolean {
   return recentlyReplayed(input.leaderSentAt, input.now) && recentlyReplayed(input.replayedAt, input.now);
 }
 
-// Layouts differ in length, so scroll positions travel as fractions of the
-// scrollable range. `target` names an element scroller, or the page if absent;
-// `primary` is each layout's own largest scroll area, for unnamed app shells.
+// 레이아웃마다 길이가 다르므로 스크롤 위치는 스크롤 가능한 범위의 비율로 전달합니다.
+// `target`은 요소 스크롤러를 지정하며(없으면 페이지 전체),
+// `primary`는 이름 없는 앱 셸을 위해 각 레이아웃에서 가장 큰 스크롤 영역을 뜻합니다.
 export type ScrollTarget = { tag: string; kind: 'id' | 'data-testid' | 'aria-label' | 'primary'; key: string };
 export type PaneScroll = { x: number; y: number; target?: ScrollTarget };
 

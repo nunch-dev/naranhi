@@ -45,19 +45,19 @@ export function syncFoldGuide(
 }
 
 export function requestEmulation(pane: Pane, metrics: Emulation['metrics']) {
-  // Do not send emulation commands before a render widget exists.
+  // 렌더 위젯이 생성되기 전에는 에뮬레이션 명령을 보내지 않습니다.
   if (!pane.ready || pane.contents.isDestroyed() || pane.contents.isCrashed()) return;
   pane.pendingEmulation = { metrics, pageScheme: pane.conditions.pageScheme };
   if (!pane.emulating && !pane.capturing) pane.emulationTask = emulate(pane);
 }
 
-// Electron's enableDeviceEmulation lays a mobile page out at a desktop width
-// (360 came out as 1440); the DevTools protocol override yields the preset.
+// Electron의 enableDeviceEmulation은 모바일 페이지를 데스크톱 너비로 배치합니다
+// (360이 1440으로 렌더링됨). DevTools 프로토콜 오버라이드를 사용해야 프리셋 크기가 적용됩니다.
 async function emulate(pane: Pane) {
   const { contents } = pane;
   pane.emulating = true;
   try {
-    // Finish each batch before consuming the latest layout and scheme together.
+    // 최신 레이아웃과 색상 모드를 함께 소비하기 전에 각 배치를 먼저 완료합니다.
     while (pane.pendingEmulation && pane.ready && !contents.isDestroyed() && !contents.isCrashed()) {
       const { metrics, pageScheme } = pane.pendingEmulation;
       pane.pendingEmulation = undefined;
@@ -87,7 +87,7 @@ async function emulate(pane: Pane) {
         const results = await Promise.allSettled(commands);
         for (const result of results) if (result.status === 'rejected') throw result.reason;
       } catch (error) {
-        // Retry on the next layout instead of caching an override that did not take effect.
+        // 적용되지 않은 오버라이드를 캐시하지 않고 다음 레이아웃에서 다시 시도합니다.
         if (updateMetrics) pane.appliedMetrics = undefined;
         if (updateScheme) pane.appliedScheme = undefined;
         if (!contents.isDestroyed()) console.error('Device emulation failed', error);

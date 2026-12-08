@@ -279,7 +279,7 @@ export function createCommandHandler(controller: WorkbenchController) {
         controller.openFrameTools(pane);
         return;
       }
-      // Responsive frames are one profile shown at several sizes.
+      // 반응형 프레임은 하나의 프로필을 여러 크기로 보여줍니다.
       if (action === 'profile' && mode === 'sessions' && profiles.includes(data as Profile) && data !== pane.profile) {
         const selection = { id: pane.id, profile: data as Profile, device: pane.device, conditions: pane.conditions };
         selected[mode][payload] = selection;

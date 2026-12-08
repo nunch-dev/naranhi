@@ -7,7 +7,7 @@ import { Input } from '../../ui/input.tsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card.tsx';
 import { Separator } from '../../ui/separator.tsx';
 
-// Adds and removes the custom device presets shown in the preset tray.
+// 프리셋 트레이에 표시되는 사용자 정의 기기 프리셋을 추가하고 삭제합니다.
 export function CustomPresetsPanel({
   customPresets,
   onCommand,

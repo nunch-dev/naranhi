@@ -12,7 +12,7 @@ type SessionManagerDeps = {
 
 export function createSessionManager({ getCustomPresets, shouldCancelRequest }: SessionManagerDeps) {
   const protectedProfiles = new Set<Profile>();
-  // Device identity per frame, keyed by webContents id so request hooks can match it.
+  // 요청 훅에서 프레임을 식별할 수 있도록 webContents ID를 키로 기기 정체성을 저장합니다.
   const frameIdentities = new Map<number, BrowserIdentity>();
 
   function withDeviceHints(details: Electron.OnBeforeSendHeadersListenerDetails) {
@@ -43,7 +43,7 @@ export function createSessionManager({ getCustomPresets, shouldCancelRequest }: 
     return ses;
   }
 
-  // A custom UA wins over the preset; it sends no client hints because their values are unknown.
+  // 사용자 지정 UA가 프리셋보다 우선하며, 클라이언트 힌트 값은 알 수 없으므로 전송하지 않습니다.
   function presetIdentity(pane: Pane) {
     const preset = findDevice(pane.device?.id, getCustomPresets());
     return preset && deviceIdentity(preset, process.versions.chrome);

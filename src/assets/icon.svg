@@ -47,22 +47,22 @@
       <rect x="100" y="100" width="824" height="824" fill="url(#bg-charcoal)" />
       <rect x="100" y="100" width="824" height="824" fill="url(#aurora)" />
 
-      <!-- Inner viewport nook panels -->
+      <!-- 내부 뷰포트 눅 패널 -->
       <rect x="344" y="296" width="148" height="342" rx="24" fill="#eef1f8" fill-opacity="0.08" stroke="#eef1f8" stroke-opacity="0.18" stroke-width="2" />
       <rect x="628" y="296" width="148" height="342" rx="24" fill="#6366f1" fill-opacity="0.16" stroke="#a5b4fc" stroke-opacity="0.34" stroke-width="2" />
 
-      <!-- Left architectural 'ㄴ' ribbon (silver-white) -->
+      <!-- 왼쪽 구조적 'ㄴ' 리본 (은백색) -->
       <path filter="url(#mark-shadow)"
         d="M 262,282 L 302,282 A 22,22 0 0 1 324,304 L 324,642 A 16,16 0 0 0 340,658 L 478,658 A 22,22 0 0 1 500,680 L 500,720 A 22,22 0 0 1 478,742 L 278,742 A 38,38 0 0 1 240,704 L 240,304 A 22,22 0 0 1 262,282 Z"
         fill="url(#silver-ribbon)" />
 
-      <!-- Right architectural 'ㄴ' ribbon (electric indigo) -->
+      <!-- 오른쪽 구조적 'ㄴ' 리본 (일렉트릭 인디고) -->
       <path filter="url(#indigo-glow)"
         d="M 546,282 L 586,282 A 22,22 0 0 1 608,304 L 608,642 A 16,16 0 0 0 624,658 L 762,658 A 22,22 0 0 1 784,680 L 784,720 A 22,22 0 0 1 762,742 L 562,742 A 38,38 0 0 1 524,704 L 524,304 A 22,22 0 0 1 546,282 Z"
         fill="url(#indigo-ribbon)" />
     </g>
 
-    <!-- Specular inner rim -->
+    <!-- 반사광 내부 테두리 -->
     <use href="#squircle" stroke="url(#rim-stroke)" stroke-width="2.5" />
   </g>
 </svg>

@@ -5,7 +5,7 @@ import { maxUserAgentLength, userAgentInput } from '../../../shared/frame-condit
 import type { PaneItem } from '../../../shared/ipc.ts';
 import { Button } from '../../ui/button.tsx';
 
-// UA strings are one header line; pasted line breaks become spaces instead of failing validation.
+// UA 문자열은 단일 헤더 줄이어야 하므로, 붙여넣은 줄바꿈은 검증 실패 대신 공백으로 변환합니다.
 const singleLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ');
 
 export function UserAgentDialog({
@@ -65,7 +65,7 @@ export function UserAgentDialog({
             event.stopPropagation();
             onClose();
           } else if (event.key === 'Tab') {
-            // Keep keyboard focus inside the dialog while the page views are hidden.
+            // 페이지 뷰가 숨겨진 동안 키보드 포커스가 대화상자 안에 머물도록 합니다.
             const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea') ?? [])];
             const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
             if (document.activeElement === edge) {

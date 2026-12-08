@@ -24,8 +24,8 @@ type StripDrag = {
   items: StripItem[];
 };
 
-// Corner resizing and strip reordering of responsive cards. A dropped reorder
-// keeps its order on screen until main's next state confirms or replaces it.
+// 반응형 카드의 모서리 크기 조절과 스트립 순서 변경을 처리합니다.
+// 드롭된 순서 변경은 메인 프로세스의 다음 상태가 확정하거나 대체할 때까지 화면 순서를 유지합니다.
 export function useFrameGestures({
   canvasRef,
   panesRef,

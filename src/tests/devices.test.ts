@@ -33,7 +33,7 @@ test('each preset presents its platform browser identity', () => {
   const identity = (id: string) => deviceIdentity(findDevice(id)!, '140.0.7339.80');
   assert.match(identity('iphone-17').userAgent, /\(iPhone; CPU iPhone OS .* Mobile\/\S+ Safari\//);
   assert.equal(identity('iphone-duo').hints, null);
-  // iPadOS Safari requests the desktop site by default.
+  // iPadOS Safari는 기본적으로 데스크톱 사이트를 요청합니다.
   assert.match(identity('ipad-11').userAgent, /\(Macintosh; .* Version\/\S+ Safari\//);
   assert.match(identity('galaxy-s25').userAgent, /\(Linux; Android 10; K\) .* Chrome\/140\.0\.0\.0 Mobile Safari\//);
   assert.deepEqual(identity('galaxy-s25').hints, { mobile: true, platform: 'Android' });

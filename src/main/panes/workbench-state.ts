@@ -70,7 +70,7 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     try {
       await pane.view.webContents.loadURL(target);
     } catch {
-      /* did-fail-load reports main frame errors */
+      /* did-fail-load 이벤트가 메인 프레임 오류를 보고합니다. */
     }
   }
 
@@ -225,7 +225,7 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     clip.addChildView(view);
     const contents = view.webContents;
     const pane: Pane = { id, clip, view, contents, profile, device, conditions, error: '', ready: false };
-    // Set before the first load so server-side UA sniffing sees the device, not Electron.
+    // 서버 측 UA 스니핑이 Electron이 아닌 기기 정보를 보도록 첫 로드 전에 설정합니다.
     sessionManager.applyIdentity(pane);
     const contentsId = contents.id;
     contents.once('destroyed', () => sessionManager.deleteIdentity(contentsId));
@@ -258,8 +258,8 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     });
     view.webContents.on('will-navigate', event => {
       const scope = active.includes(pane) ? actionSync.getScope() : undefined;
-      // With follow off, only suppress likely replay side effects, not a pane's
-      // own navigation. Trusted local interaction retires its replay marker.
+      // 페이지 이동 동기화가 꺼져 있을 때는 재현으로 인한 부수 효과만 억제하고
+      // 프레임 자체의 이동은 막지 않습니다. 신뢰할 수 있는 로컬 상호작용은 재현 표시를 해제합니다.
       const blocked = scope && (settings.syncActions.navigation
         ? scope.leader !== pane.id
         : recentlyReplayed(scope.navigationReplayAt.get(pane.id), Date.now()));
@@ -290,8 +290,8 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       state();
     });
     view.webContents.on('did-navigate', () => {
-      // Only the page itself can produce a document the followers could not
-      // reach; a document the app opened in every frame is not reopened.
+      // 팔로워가 도달하지 못한 문서는 페이지 자체 탐색에서만 발생합니다.
+      // 앱이 모든 프레임에 직접 연 문서는 다시 열지 않습니다.
       const newDocument = Boolean(pane.rendererNavigation);
       pane.rendererNavigation = false;
       const scope = actionSync.getScope();

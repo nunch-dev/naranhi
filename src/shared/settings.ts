@@ -138,10 +138,10 @@ function sanitizeCustomPresets(raw: unknown): Device[] {
   return result;
 }
 
-// Legacy generic IDs are accepted only when sanitizing saved device choices.
+// 구버전 일반 ID는 저장된 기기 선택 값을 정리할 때만 허용합니다.
 const legacyDeviceIds: ReadonlyMap<string, string> = new Map([
-  ['small', 'galaxy-a35'],          // Exact viewport match.
-  ['medium', 'ipad-mini'],          // Closest tablet to 768 × 1024.
+  ['small', 'galaxy-a35'],          // 정확한 뷰포트 일치.
+  ['medium', 'ipad-mini'],          // 768 × 1024에 가장 가까운 태블릿.
   ['large', 'macbook-air-m1'],
   ['laptop', 'macbook-air-m1'],
   ['wide', 'macbook-air-m1'],

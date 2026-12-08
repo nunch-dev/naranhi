@@ -42,7 +42,7 @@ export function useConsoleFeed(): ConsoleFeed {
       update(entries);
     });
     void window.pane.command('console-snapshot').then(snapshot => {
-      // Any push (including a clear) supersedes the initial reply.
+      // 초기화(clear)를 포함한 모든 푸시 이벤트는 초기 응답보다 우선합니다.
       if (!active || receivedPush) return;
       if (Array.isArray(snapshot) && snapshot.every(isConsoleEntry)) update(snapshot);
       else setFeed({ status: 'failed' });

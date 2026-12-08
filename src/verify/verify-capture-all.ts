@@ -12,7 +12,7 @@ type CaptureFrame = {
   readonly contents: WebContents;
 };
 
-// The red and blue channels match so the pixel check works with either native bitmap channel order.
+// 네이티브 비트맵 채널 순서에 관계없이 픽셀 검사가 동작하도록 빨강과 파랑 채널 값을 일치시킵니다.
 const colors = [
   [232, 34], [31, 220], [70, 35], [206, 111], [28, 111],
   [130, 24], [83, 229], [131, 185], [237, 160],
@@ -93,7 +93,7 @@ export async function verifyCaptureAll(shell: WebContents, frames: readonly Capt
           Math.abs(pixels[at + 1] - g) <= 8 && Math.abs(pixels[at + 2] - rb) <= 8);
         if (color >= 0) matches[color]++;
       }
-      // Require broad color regions instead of isolated pixels in chrome, text, or guides.
+      // 크롬, 텍스트 또는 가이드선의 고립된 픽셀이 아니라 충분한 넓이의 색상 영역을 요구합니다.
       matches.forEach((count, i) => {
         if (count < 8) return;
         regions[i].columns++;

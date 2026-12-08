@@ -18,7 +18,7 @@ export type DesktopPane = {
   device?: DeviceChoice; appliedMetrics?: string; emulating?: boolean;
 };
 
-// Each accessor reads the main process at call time; the suite never keeps a copy of runtime state.
+// 각 접근자는 호출 시점에 메인 프로세스의 상태를 직접 읽으며, 테스트 스위트는 런타임 상태 사본을 보관하지 않습니다.
 export type DesktopHarness<P extends DesktopPane> = {
   window: BaseWindow;
   shell: WebContents;
@@ -40,7 +40,7 @@ export type DesktopHarness<P extends DesktopPane> = {
 export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarness<P>) {
   const { window: win, shell, demo, panes, mode, settings, scene, sync, overlayOpen, consoleDockOpen, address, setAddress, load, layout, openOptions } = harness;
   if (shell.isLoading()) await new Promise<void>(resolve => shell.once('did-finish-load', () => resolve()));
-  // The shell document can finish before React has committed its first toolbar.
+  // React가 첫 번째 도구 모음을 커밋하기 전에 셸 문서 로드가 먼저 끝날 수 있습니다.
   await shell.executeJavaScript(`new Promise(resolve => {
     const ready = () => document.querySelector('#console-toggle') && document.querySelector('[data-mode="responsive"]');
     if (ready()) return resolve(true);
@@ -106,7 +106,7 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   assert.deepEqual(startupAgents, panes().map(p => deviceIdentity(findDevice(p.device!.id, settings().customPresets)!, process.versions.chrome).userAgent),
     'Each startup page must present its device user agent');
 
-  // Keep the three-frame layout and sync fixtures after checking the four startup pages.
+  // 시작 페이지 4개를 확인한 뒤 3개 프레임 레이아웃과 동기화 픽스처를 유지합니다.
   const iphone = panes().find(p => p.device?.id === 'iphone-17');
   assert.ok(iphone);
   const iphoneCard = `#panes article[data-pane="${iphone.id}"]`;
@@ -119,8 +119,8 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   await verifySyncToggles(shell, panes()[0].contents, panes()[1].contents);
   await Promise.all(panes().map(p => load(p, address())));
   for (const size of [1320, 990]) {
-    // Leave enough height above the persistent console bar for the tablet's
-    // scale to start above its 360px minimum in the subsequent resize test.
+    // 이어지는 크기 조절 테스트에서 태블릿 배율이 최소 너비 360px보다 큰 상태에서 시작할 수 있도록
+    // 하단 콘솔 바 위쪽에 충분한 높이를 확보합니다.
     win.setSize(size, 850); layout();
     const measured = await Promise.all(panes().map(p => p.view.webContents.executeJavaScript('({width: innerWidth, compact: matchMedia("(max-width: 767px)").matches})')));
     assert.deepEqual(measured.map(p => p.width), [360, 834, 1440]);
@@ -133,7 +133,7 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   await choose('responsive');
   for (let i = 0; i < 100 && panes().some(p => !p.appliedMetrics); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(panes().every(p => p.appliedMetrics), 'Switching again must recreate usable responsive panes');
-  // Use the app controls for the multi-device regression, not mocked Electron views.
+  // 멀티 기기 회귀 테스트에는 모의 Electron 뷰 대신 실제 앱 컨트롤을 사용합니다.
   const select = (preset: string) => shell.executeJavaScript(
     '(() => {document.querySelector("#preset").click(); document.getElementById("preset-option-" + ' + JSON.stringify(preset) + ').click();})()'
   );
@@ -206,8 +206,8 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.deepEqual(foldGuideInfo, { axis: 'vertical', count: '1' }, 'Unfolded device must show live vertical fold guide line');
-  // The live page and the React card receive the posture change independently.
-  // A guide in the page does not mean the shell has committed its overlay yet.
+  // 실제 페이지와 React 카드는 접힘 상태 변경을 각각 독립적으로 수신합니다.
+  // 페이지에 가이드선이 표시되었더라도 셸이 오버레이를 아직 커밋하지 않았을 수 있습니다.
   const guideSelector = `#panes article[data-pane="${foldPane.id}"] .frame-preview .fold-guide-overlay[data-fold-axis="vertical"]`;
   const cardHasGuide = () => shell.executeJavaScript(`Boolean(document.querySelector(${JSON.stringify(guideSelector)}))`);
   let guideRendered = await cardHasGuide();
@@ -314,7 +314,7 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   assert.ok(dragResult.dropImmediateLeft > dragResult.beforeLeft + 50 && Math.abs(dragResult.dropSettledLeft - dragResult.dropImmediateLeft) <= 2,
     'Dropping a frame must settle without flashing back to old order');
   await waitUntil(() => panes()[2] === portrait, 'Horizontal strip drop must commit the reordered frame');
-  // Verify Command+, / options overlay hides native views, saves custom preset, and Esc restores.
+  // Command+, / 설정 오버레이가 네이티브 뷰를 숨기고 사용자 정의 프리셋을 저장한 뒤 Esc로 복원되는지 검증합니다.
   openOptions();
   await waitUntil(() => overlayOpen() === true && panes().every(p => !p.view.getVisible()), 'Options page must hide native views');
   const settingsBeforeInvalidPreset = JSON.stringify(settings());
@@ -348,11 +348,11 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   ), 'Saving a custom preset must reset the draft to 412x915 at DPR 2');
   await shell.executeJavaScript('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}))');
   await waitUntil(() => overlayOpen() === false && panes().some(p => p.view.getVisible()), 'Closing options must restore native views');
-  // Responsive frames follow one leader with no setup. A follower never runs
-  // a document navigation of its own; it reopens what the leader settled on.
+  // 반응형 프레임은 별도 설정 없이 하나의 리더를 따라갑니다. 팔로워는 스스로 문서 탐색을
+  // 실행하지 않고 리더가 정착한 주소를 다시 엽니다.
   const scope = sync();
   assert.ok(scope, 'Responsive view must synchronize the opened site by default');
-  // A user drives a frame they can see; an off-screen frame renders no scroll events.
+  // 사용자는 화면에 보이는 프레임을 조작합니다. 화면 밖 프레임은 스크롤 이벤트를 발생시키지 않습니다.
   const leader = panes().find(p => p.view.getVisible())!;
   scope.leader = leader.id;
   const follower = panes().find(p => p !== leader)!;
@@ -376,11 +376,11 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
   const route = new URL('?after=route', address()).href;
   await leader.view.webContents.executeJavaScript('history.pushState({}, "", "?after=route")');
   assert.ok(await settled(follower, 'location.href === ' + JSON.stringify(route)), 'A follower must reach the leader\'s route');
-  // Scroll positions travel as a fraction of each layout's scrollable range.
+  // 스크롤 위치는 각 레이아웃의 스크롤 가능 범위 대비 비율로 전달됩니다.
   await Promise.all(panes().map(p => p.view.webContents.executeJavaScript('document.body.style.minHeight = "6000px"')));
   await leader.view.webContents.executeJavaScript('scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) / 2)');
   assert.ok(await settled(follower, 'Math.abs(scrollY / (document.scrollingElement.scrollHeight - innerHeight) - 0.5) < 0.02'), 'A follower must scroll to the leader\'s position');
-  // A data change repeated by a replayed action in the same profile is sent once.
+  // 같은 프로필에서 재현된 동작으로 반복되는 데이터 변경 요청은 한 번만 전송됩니다.
   const post = (p: P) => p.view.webContents.executeJavaScript('fetch("/qa-change", { method: "POST" }).then(() => "sent", () => "blocked")');
   assert.equal(await post(leader), 'sent');
   assert.equal(await post(follower), 'sent', 'A follower\'s own request must not be blocked');
