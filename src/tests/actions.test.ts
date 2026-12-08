@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as sharedActions from '../shared/actions.ts';
+import * as sharedIpc from '../shared/ipc.ts';
 import ts from 'typescript';
 import type { SyncActions } from '../shared/settings.ts';
 import { actionRecipients, actionPage, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneAction, parsePaneScroll, repeatsLeaderMutation, replayWindowMs, sameActionPage } from '../shared/actions.ts';
@@ -11,7 +12,7 @@ const origin = 'https://workbench-fixture.example';
 const url = origin + '/login?r=%2F';
 const alternate = origin + '/login';
 const nonce = 'action-test-session';
-const preload = ts.transpileModule(readFileSync(new URL('../preload/action-preload.cts', import.meta.url), 'utf8'), {
+const preload = ts.transpileModule(readFileSync(new URL('../preload/guest-actions.ts', import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
@@ -80,6 +81,7 @@ function frame(href: string) {
     exports: {},
     require: (name: string) => {
       if (name === '../shared/actions.ts') return sharedActions;
+      if (name === '../shared/ipc.ts') return sharedIpc;
       assert.equal(name, 'electron');
       return { ipcRenderer: { on: (name: string, cb: (...args: any[]) => void) => ipc.set(name,cb), send:(...args: unknown[])=>sent.push(args) } };
     },

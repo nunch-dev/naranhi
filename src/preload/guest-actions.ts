@@ -1,13 +1,15 @@
 // Bundled with the shared action validator. This preload is isolated and
 // exposes no API to the page. Credential values are relayed only by IPC.
+import { ipcRenderer } from 'electron';
 import { actionPage, paneActionSyncKind, parsePaneAction, parsePaneScroll, recentlyReplayed, sameActionPage } from '../shared/actions.ts';
+import type { ActionTarget, PaneAction, ScrollTarget } from '../shared/actions.ts';
+import { IPC_CHANNELS } from '../shared/ipc.ts';
 import type { SyncActions } from '../shared/settings.ts';
 
 (() => {
-const { ipcRenderer } = require('electron') as typeof import('electron');
-type Key = import('../shared/actions.ts').ActionTarget;
-type Action = import('../shared/actions.ts').PaneAction;
-type ScrollKey = import('../shared/actions.ts').ScrollTarget;
+type Key = ActionTarget;
+type Action = PaneAction;
+type ScrollKey = ScrollTarget;
 let session: { id: string; origin: string; actions: SyncActions } | undefined;
 let applying = false;
 let replayedAt: number | undefined;
@@ -82,7 +84,7 @@ function publish(kind: Action['kind'], el: HTMLElement, value?: string | string[
   if (applying || !session?.actions[kind === 'enter' ? 'click' : kind] || !current()) return;
   const [target, ...alternatives] = identify(el, kind);
   const event = target && parsePaneAction({ kind, target, value, alternatives, credentialSubmit: isCredentialSubmit(kind, el) });
-  if (event) ipcRenderer.send('action-sync:event', session.id, location.href, event);
+  if (event) ipcRenderer.send(IPC_CHANNELS.actionSyncEvent, session.id, location.href, event);
 }
 const allowedInputTypes = new Set(['text', 'password', 'search', 'email', 'tel', 'url', 'number', 'range', 'date', 'datetime-local', 'time', 'month', 'week', 'color']);
 function editable(el: HTMLElement) {
@@ -109,7 +111,7 @@ function publishIntent(event: Event) {
   const page = current();
   if (!page || !session) return;
   replayedAt = undefined;
-  ipcRenderer.send('action-sync:intent', session.id, page);
+  ipcRenderer.send(IPC_CHANNELS.actionSyncIntent, session.id, page);
 }
 // Electron's main-frame navigation hook cannot cancel in-page history
 // changes. Use the native Navigation API here; never replace page APIs.
@@ -198,10 +200,10 @@ document.addEventListener('scroll', event => {
     if (el !== document.scrollingElement && !target) return;
     const scroll = parsePaneScroll({ x: fraction(el.scrollLeft, el.scrollWidth - el.clientWidth),
       y: fraction(el.scrollTop, el.scrollHeight - el.clientHeight), target });
-    if (scroll) ipcRenderer.send('action-sync:scroll', session.id, location.href, scroll);
+    if (scroll) ipcRenderer.send(IPC_CHANNELS.actionSyncScroll, session.id, location.href, scroll);
   });
 }, true);
-ipcRenderer.on('action-sync:apply-scroll', (_e, id: string, sourceURL: string, raw: unknown) => {
+ipcRenderer.on(IPC_CHANNELS.actionSyncApplyScroll, (_e, id: string, sourceURL: string, raw: unknown) => {
   const page = current(), scroll = parsePaneScroll(raw);
   if (!page || !session?.actions.scroll || id !== session.id || !sameActionPage(sourceURL, page) || !scroll) return;
   const el = scroll.target ? resolveScroll(scroll.target) : document.scrollingElement;
@@ -209,13 +211,13 @@ ipcRenderer.on('action-sync:apply-scroll', (_e, id: string, sourceURL: string, r
   replayedAt = Date.now();
   el.scrollTo({ left: scroll.x * (el.scrollWidth - el.clientWidth), top: scroll.y * (el.scrollHeight - el.clientHeight), behavior: 'instant' });
 });
-ipcRenderer.on('action-sync:config', (_e, value: typeof session | null) => {
+ipcRenderer.on(IPC_CHANNELS.actionSyncConfig, (_e, value: typeof session | null) => {
   if (session?.id !== value?.id) replayedAt = undefined;
   if (session?.id !== value?.id || !value?.actions.click) implicitEnter = undefined;
   if (session?.id !== value?.id || !value?.actions.scroll) scrollSource = undefined;
   session = value ?? undefined;
 });
-ipcRenderer.on('action-sync:apply', (_e, id: string, sourceURL: string, raw: unknown) => {
+ipcRenderer.on(IPC_CHANNELS.actionSyncApply, (_e, id: string, sourceURL: string, raw: unknown) => {
   const page = current();
   const event = parsePaneAction(raw);
   if (!page || !session || id !== session.id || !sameActionPage(sourceURL, page) ||
@@ -471,7 +473,7 @@ function renderFoldGuideOverlay(guide: FoldGuideOverlayPayload | null) {
   });
 }
 
-ipcRenderer.on('fold-guide:set', (_e, raw: unknown) => {
+ipcRenderer.on(IPC_CHANNELS.foldGuideSet, (_e, raw: unknown) => {
   if (window.top !== window) return;
   renderFoldGuideOverlay(parseFoldGuidePayload(raw));
 });
