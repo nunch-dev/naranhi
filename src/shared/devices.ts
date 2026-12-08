@@ -9,11 +9,14 @@ export type FoldGuide = Readonly<{
   hingeWidth?: number;
 }>;
 export type Screen = Readonly<{ width: number; height: number; dpr: number }>;
+// Browser identity a preset presents; presets without one follow their mobile flag.
+export type Platform = 'ios' | 'ipados' | 'android' | 'macos';
 export type Device = Readonly<{
   id: string;
   name: string;
   group: string;
   mobile: boolean;
+  platform?: Platform;
   closed: Screen;
   open?: Screen;
   fold?: FoldGuide;
@@ -33,17 +36,18 @@ const fold = (
   foldGuide: FoldGuide = { axis: 'vertical', positions: [0.5] }
 ): Device =>
   ({ id, name, group: '폴더블', mobile: true, closed: screen(w, h, dpr), open: screen(iw, ih, dpr), fold: foldGuide });
+const on = (platform: Platform, device: Device): Device => ({ ...device, platform });
 
 export const devicePresets: readonly Device[] = [
-  plain('iphone-se', 'iPhone SE (2/3세대)', 'iPhone / iPad', 375, 667, 2),
-  plain('iphone-15', 'iPhone 15 / 16', 'iPhone / iPad', 393, 852, 3),
-  plain('iphone-16-pro-max', 'iPhone 16 Pro Max', 'iPhone / iPad', 440, 956, 3),
-  plain('iphone-17', 'iPhone 17', 'iPhone / iPad', 402, 874, 3),
-  plain('ipad-mini', 'iPad mini', 'iPhone / iPad', 744, 1133, 2),
-  plain('ipad-11', 'iPad Pro 11″ (M4)', 'iPhone / iPad', 834, 1210, 2),
+  on('ios', plain('iphone-se', 'iPhone SE (2/3세대)', 'iPhone / iPad', 375, 667, 2)),
+  on('ios', plain('iphone-15', 'iPhone 15 / 16', 'iPhone / iPad', 393, 852, 3)),
+  on('ios', plain('iphone-16-pro-max', 'iPhone 16 Pro Max', 'iPhone / iPad', 440, 956, 3)),
+  on('ios', plain('iphone-17', 'iPhone 17', 'iPhone / iPad', 402, 874, 3)),
+  on('ipados', plain('ipad-mini', 'iPad mini', 'iPhone / iPad', 744, 1133, 2)),
+  on('ipados', plain('ipad-11', 'iPad Pro 11″ (M4)', 'iPhone / iPad', 834, 1210, 2)),
   // Approximate scaled CSS workspace, not the panel resolution or a browser viewport measurement.
-  plain('macbook-air-m1', 'MacBook Air 13″ (M1)', 'Mac', 1440, 900, 2, false),
-  plain('imac-24-m4', 'iMac 24″ (M4)', 'Mac', 2240, 1260, 2, false),
+  on('macos', plain('macbook-air-m1', 'MacBook Air 13″ (M1)', 'Mac', 1440, 900, 2, false)),
+  on('macos', plain('imac-24-m4', 'iMac 24″ (M4)', 'Mac', 2240, 1260, 2, false)),
   plain('galaxy-s23', 'Galaxy S23', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24', 'Galaxy S24', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24-plus', 'Galaxy S24+', 'Galaxy / Android', 412, 892, 3.5),
@@ -72,7 +76,7 @@ export const devicePresets: readonly Device[] = [
   fold('z-trifold', 'Galaxy Z TriFold', 432, 1008, 864, 634, 2.5, { axis: 'vertical', positions: [1 / 3, 2 / 3] }),
   fold('z-flip6', 'Galaxy Z Flip6', 360, 374, 412, 960, 2.625, { axis: 'horizontal', positions: [0.5] }),
   fold('z-flip7', 'Galaxy Z Flip7', 380, 410, 412, 960, 2.625, { axis: 'horizontal', positions: [0.5] }),
-  fold('iphone-duo', 'iPhone Duo', 466, 678, 890, 626, 3),
+  on('ios', fold('iphone-duo', 'iPhone Duo', 466, 678, 890, 626, 3)),
   fold('surface-duo', 'Surface Duo', 540, 720, 1114, 720, 2.5, { axis: 'vertical', positions: [0.5], hingeWidth: 34 }),
 ];
 export const initialDevices: readonly DeviceChoice[] =
@@ -136,6 +140,35 @@ export function deviceScreen(preset: Device, posture: Posture, orientation?: Ori
   if (!preset.mobile || !orientation || screen.width === screen.height ||
       (orientation === 'landscape') === (screen.width > screen.height)) return screen;
   return { ...screen, width: screen.height, height: screen.width };
+}
+export type BrowserIdentity = Readonly<{
+  userAgent: string;
+  // Chromium low-entropy client hints; null means the browser (Safari) sends none.
+  hints: Readonly<{ mobile: boolean; platform: string }> | null;
+}>;
+// Default browser on each platform: Safari on Apple mobile (iPadOS asks for the desktop
+// site by default), Chrome elsewhere. Strings follow the frozen/reduced UA formats.
+export function deviceIdentity(preset: Device, chromeVersion: string): BrowserIdentity {
+  const platform = preset.platform ?? (preset.mobile ? 'android' : 'macos');
+  const chrome = `Chrome/${chromeVersion.split('.')[0]}.0.0.0`;
+  if (platform === 'ios') return {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+    hints: null,
+  };
+  if (platform === 'ipados') return {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    hints: null,
+  };
+  if (platform === 'macos') return {
+    userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} Safari/537.36`,
+    hints: { mobile: false, platform: 'macOS' },
+  };
+  // Android tablets drop "Mobile"; foldables keep the phone UA even when open.
+  const phone = Math.min(preset.closed.width, preset.closed.height) < 600;
+  return {
+    userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} ${phone ? 'Mobile ' : ''}Safari/537.36`,
+    hints: { mobile: phone, platform: 'Android' },
+  };
 }
 export function deviceChoices(id: unknown, pair: boolean, extra: readonly Device[] = []): DeviceChoice[] {
   const device = findDevice(id, extra);

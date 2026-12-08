@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceChoices, deviceFoldGuide, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices } from '../shared/devices.ts';
+import { deviceChoices, deviceFoldGuide, deviceIdentity, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices } from '../shared/devices.ts';
 
 test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo and unique IDs', () => {
   for (const id of ['galaxy-fold', 'z-fold2', 'z-fold3', 'z-fold4', 'z-fold5', 'z-fold6', 'z-fold7', 'z-fold8', 'z-fold8-ultra', 'z-flip6', 'z-flip7', 'iphone-duo']) {
@@ -27,6 +27,24 @@ test('fresh layouts start with Galaxy, iPhone, iPad and MacBook; desktop is opt-
     { id: 'macbook-air-m1', mobile: false, width: 1440, height: 900, dpr: 2 },
   ]);
   assert.deepEqual(deviceChoices('imac-24-m4', false), [{ id: 'imac-24-m4', posture: 'closed' }]);
+});
+
+test('each preset presents its platform browser identity', () => {
+  const identity = (id: string) => deviceIdentity(findDevice(id)!, '140.0.7339.80');
+  assert.match(identity('iphone-17').userAgent, /\(iPhone; CPU iPhone OS .* Mobile\/\S+ Safari\//);
+  assert.equal(identity('iphone-duo').hints, null);
+  // iPadOS Safari requests the desktop site by default.
+  assert.match(identity('ipad-11').userAgent, /\(Macintosh; .* Version\/\S+ Safari\//);
+  assert.match(identity('galaxy-s25').userAgent, /\(Linux; Android 10; K\) .* Chrome\/140\.0\.0\.0 Mobile Safari\//);
+  assert.deepEqual(identity('galaxy-s25').hints, { mobile: true, platform: 'Android' });
+  assert.deepEqual(identity('z-fold7').hints, { mobile: true, platform: 'Android' });
+  assert.doesNotMatch(identity('galaxy-tab-s9').userAgent, /Mobile/);
+  assert.deepEqual(identity('galaxy-tab-s9').hints, { mobile: false, platform: 'Android' });
+  assert.match(identity('macbook-air-m1').userAgent, /\(Macintosh; .* Chrome\/140\.0\.0\.0 Safari\//);
+  assert.doesNotMatch(identity('macbook-air-m1').userAgent, /Electron/);
+  const custom = { id: 'custom-x', name: 'X', group: '사용자 정의', closed: { width: 390, height: 844, dpr: 3 } };
+  assert.equal(deviceIdentity({ ...custom, mobile: true }, '140.0').hints?.platform, 'Android');
+  assert.equal(deviceIdentity({ ...custom, mobile: false }, '140.0').hints?.platform, 'macOS');
 });
 
 test('legacy generic IDs are not available for direct lookup or addition', () => {

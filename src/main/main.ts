@@ -21,8 +21,8 @@ import { verifyConsole } from './verify-console.ts';
 import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { verifySyncToggles } from './verify-sync-toggles.ts';
 import { loadSettings, saveSettings } from './settings.ts';
-import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceScreen, findDevice, initialDevices } from '../shared/devices.ts';
-import type { DeviceChoice } from '../shared/devices.ts';
+import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceIdentity, deviceScreen, findDevice, initialDevices } from '../shared/devices.ts';
+import type { BrowserIdentity, DeviceChoice } from '../shared/devices.ts';
 import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
 import type { AppSettings } from '../shared/settings.ts';
 import { actionRecipients, actionPage, sameActionPage, parsePaneAction, paneActionSyncKind, followableActionURL, compareNavigation, followTarget, mutationKey, parsePaneScroll, recentlyReplayed, repeatsLeaderMutation, replayWindowMs } from '../shared/actions.ts';
@@ -79,6 +79,19 @@ const selected: Record<Mode, Selection[]> = {
   responsive: initialDevices.map(device => ({ id: randomUUID(), profile: 'shared', device }))
 };
 const protectedProfiles = new Set<Profile>();
+// Device identity per frame, keyed by webContents id so request hooks can match it.
+const frameIdentities = new Map<number, BrowserIdentity>();
+function withDeviceHints(details: Electron.OnBeforeSendHeadersListenerDetails) {
+  const identity = details.webContentsId === undefined ? undefined : frameIdentities.get(details.webContentsId);
+  if (!identity) return details.requestHeaders;
+  const headers = Object.fromEntries(Object.entries(details.requestHeaders)
+    .filter(([name]) => !/^sec-ch-ua-(mobile|platform)$/i.test(name) && !(identity.hints === null && /^sec-ch-ua/i.test(name))));
+  if (identity.hints) {
+    headers['sec-ch-ua-mobile'] = identity.hints.mobile ? '?1' : '?0';
+    headers['sec-ch-ua-platform'] = `"${identity.hints.platform}"`;
+  }
+  return headers;
+}
 
 function getSession(profile: Profile) {
   const ses = session.fromPartition(partition(profile));
@@ -87,6 +100,7 @@ function getSession(profile: Profile) {
     ses.setPermissionRequestHandler((_contents, _permission, done) => done(false));
     ses.on('will-download', event => event.preventDefault());
     ses.webRequest.onBeforeRequest((details, done) => done({ cancel: repeatedFollowerMutation(details) }));
+    ses.webRequest.onBeforeSendHeaders((details, done) => done({ requestHeaders: withDeviceHints(details) }));
     protectedProfiles.add(profile);
   }
   return ses;
@@ -107,6 +121,15 @@ function make(selection: Selection): Pane {
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
   clip.addChildView(view);
   const contents = view.webContents;
+  const preset = device && findDevice(device.id, settings.customPresets);
+  if (preset) {
+    // Set before the first load so server-side UA sniffing sees the device, not Electron.
+    const identity = deviceIdentity(preset, process.versions.chrome);
+    contents.setUserAgent(identity.userAgent);
+    const contentsId = contents.id;
+    frameIdentities.set(contentsId, identity);
+    contents.once('destroyed', () => frameIdentities.delete(contentsId));
+  }
   const p: Pane = { id, clip, view, contents, profile, device, conditions, error: '', ready: false };
   contents.on('console-message', ({ level, message }) => {
     const index = active.indexOf(p);
@@ -1004,6 +1027,9 @@ async function verifyDesktop() {
     ...await p.contents.executeJavaScript('({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})'),
   })));
   assert.deepEqual(startupMetrics, startupDevices, 'Loaded startup pages must match their preset CSS viewports and DPRs');
+  const startupAgents = await Promise.all(active.map(p => p.contents.executeJavaScript('navigator.userAgent')));
+  assert.deepEqual(startupAgents, active.map(p => deviceIdentity(findDevice(p.device!.id, settings.customPresets)!, process.versions.chrome).userAgent),
+    'Each startup page must present its device user agent');
 
   // Keep the three-frame layout and sync fixtures after checking the four startup pages.
   const iphone = active.find(p => p.device?.id === 'iphone-17');
