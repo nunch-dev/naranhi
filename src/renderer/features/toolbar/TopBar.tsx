@@ -217,7 +217,6 @@ export function TopBar({
                   key={kind}
                   label={`${label} · ${pressed ? '켜짐' : '꺼짐'}`}
                   side="bottom"
-                  avoidCollisions
                 >
                   <Button
                     type="button"

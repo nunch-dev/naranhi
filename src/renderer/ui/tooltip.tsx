@@ -9,11 +9,12 @@ export const TooltipTrigger = TooltipPrimitive.Trigger;
 export const TooltipContent = React.forwardRef<
   React.ComponentRef<typeof TooltipPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>
->(({ className, sideOffset = 6, ...props }, ref) => (
+>(({ className, sideOffset = 6, collisionPadding = 8, ...props }, ref) => (
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
+      collisionPadding={collisionPadding}
       className={cn(
         'z-[100] overflow-hidden rounded-md border border-input bg-muted px-2.5 py-1.5 text-[12.5px] font-medium text-foreground shadow-[var(--popover-shadow)] select-none',
         className,
@@ -27,20 +28,16 @@ TooltipContent.displayName = TooltipPrimitive.Content.displayName;
 export function StudioTooltip({
   label,
   side = 'top',
-  avoidCollisions = false,
   children,
 }: {
   label: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
-  avoidCollisions?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} avoidCollisions={avoidCollisions}>
-        {label}
-      </TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
 }
