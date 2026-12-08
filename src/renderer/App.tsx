@@ -20,6 +20,8 @@ import { PresetTray } from './components/PresetTray.tsx';
 import { FRAME_JUMP_HEIGHT, FrameJumpNav } from './components/FrameJumpNav.tsx';
 import { PaneCard } from './components/PaneCard.tsx';
 import { OptionsPage } from './components/OptionsPage.tsx';
+import { UserAgentDialog } from './components/UserAgentDialog.tsx';
+import { consolePaneLabel } from '../shared/pane-label.ts';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
 
 const FRAME_FOOTER_HEIGHT = 36;
@@ -67,7 +69,9 @@ export function App() {
   const [capturingAll, setCapturingAll] = React.useState(false);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [consoleOpen, setConsoleOpen] = React.useState(false);
-  const overlayOpen = optionsOpen || presetOpen;
+  const [userAgentPaneId, setUserAgentPaneId] = React.useState<string | null>(null);
+  const userAgentIndex = userAgentPaneId ? (paneState?.items ?? []).findIndex(item => item.id === userAgentPaneId) : -1;
+  const overlayOpen = optionsOpen || presetOpen || userAgentIndex >= 0;
   const consoleFeed = useConsoleFeed();
   const [optionsFeedback, setOptionsFeedback] = React.useState('');
   const [systemLight, setSystemLight] = React.useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
@@ -291,6 +295,12 @@ export function App() {
   React.useLayoutEffect(() => {
     void command('console-dock', consoleOpen);
   }, [command, consoleOpen]);
+
+  const closeUserAgent = () => {
+    if (!userAgentPaneId) return;
+    setUserAgentPaneId(null);
+    document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(userAgentPaneId)}"] [data-action="user-agent"]`)?.focus();
+  };
 
   const setConsoleDock = (open: boolean) => {
     setConsoleOpen(open);
@@ -883,6 +893,7 @@ export function App() {
                 isDragging={dragPreview?.id === item.id}
                 onCommand={(action, idx) => void command(action, idx)}
                 onPageSchemeChange={(id, scheme) => void command('frame-scheme', id, scheme)}
+                onEditUserAgent={setUserAgentPaneId}
                 onProfileChange={(idx, profile) => void command('profile', idx, profile)}
                 onMoveDelta={(idx, delta) => {
                   const target = items[idx + delta];
@@ -901,6 +912,20 @@ export function App() {
           {mode === 'responsive' && <div ref={placeholderRef} className="grid-placeholder" hidden />}
         </section>
       </div>
+
+      {userAgentIndex >= 0 && (
+        <UserAgentDialog
+          key={items[userAgentIndex].id}
+          item={items[userAgentIndex]}
+          frameLabel={consolePaneLabel(mode, userAgentIndex, items[userAgentIndex])}
+          chromium={paneState?.chromium ?? ''}
+          onApply={userAgent => {
+            void command('frame-user-agent', items[userAgentIndex].id, userAgent);
+            closeUserAgent();
+          }}
+          onClose={closeUserAgent}
+        />
+      )}
 
       <OptionsPage
         open={optionsOpen}

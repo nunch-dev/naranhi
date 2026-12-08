@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceChoices, deviceFoldGuide, deviceIdentity, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices } from '../shared/devices.ts';
+import { commonUserAgents, deviceChoices, deviceFoldGuide, deviceIdentity, devicePresets, deviceScreen, filterDevicePresets, findDevice, initialDevices } from '../shared/devices.ts';
 
 test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo and unique IDs', () => {
   for (const id of ['galaxy-fold', 'z-fold2', 'z-fold3', 'z-fold4', 'z-fold5', 'z-fold6', 'z-fold7', 'z-fold8', 'z-fold8-ultra', 'z-flip6', 'z-flip7', 'iphone-duo']) {
@@ -45,6 +45,14 @@ test('each preset presents its platform browser identity', () => {
   const custom = { id: 'custom-x', name: 'X', group: '사용자 정의', closed: { width: 390, height: 844, dpr: 3 } };
   assert.equal(deviceIdentity({ ...custom, mobile: true }, '140.0').hints?.platform, 'Android');
   assert.equal(deviceIdentity({ ...custom, mobile: false }, '140.0').hints?.platform, 'macOS');
+});
+
+test('UA quick picks reuse the platform identities with unique IDs', () => {
+  const picks = commonUserAgents('140.0.7339.80');
+  assert.equal(new Set(picks.map(p => p.id)).size, picks.length);
+  assert.equal(picks.find(p => p.id === 'iphone')?.userAgent, deviceIdentity(findDevice('iphone-17')!, '140.0').userAgent);
+  assert.equal(picks.find(p => p.id === 'android-phone')?.userAgent, deviceIdentity(findDevice('galaxy-s25')!, '140.0').userAgent);
+  assert.equal(picks.find(p => p.id === 'android-tablet')?.userAgent, deviceIdentity(findDevice('galaxy-tab-s9')!, '140.0').userAgent);
 });
 
 test('legacy generic IDs are not available for direct lookup or addition', () => {

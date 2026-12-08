@@ -42,6 +42,9 @@ export type PaneItem = {
   profile: 'shared' | 'a' | 'b' | 'guest';
   status: string;
   pageScheme: PageScheme;
+  userAgent: string;
+  defaultUserAgent: string;
+  customUserAgent?: string;
   preset?: {
     name: string;
     mobile: boolean;

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CodeXml,
+  Fingerprint,
   FoldHorizontal,
   GripVertical,
   Maximize2,
@@ -49,6 +50,7 @@ export function PaneCard({
   isDragging,
   onCommand,
   onPageSchemeChange,
+  onEditUserAgent,
   onProfileChange,
   onMoveDelta,
   onStartResize,
@@ -70,6 +72,7 @@ export function PaneCard({
   isDragging: boolean;
   onCommand: (action: string, index: number) => void;
   onPageSchemeChange: (paneId: string, scheme: PageScheme) => void;
+  onEditUserAgent: (paneId: string) => void;
   onProfileChange: (index: number, profile: string) => void;
   onMoveDelta: (index: number, delta: number) => void;
   onStartResize: (item: PaneItem, screen: FrameSize, e: React.PointerEvent<HTMLButtonElement>) => void;
@@ -133,6 +136,16 @@ export function PaneCard({
               <span className="metrics shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                 {metricsText}
               </span>
+            )}
+            {item.customUserAgent && (
+              <Badge
+                variant="accent"
+                data-custom-user-agent
+                className="shrink-0 px-1.5 py-0.5 text-[11px] font-semibold"
+                title={`사용자 지정 UA: ${item.customUserAgent}`}
+              >
+                사용자 UA
+              </Badge>
             )}
           </div>
 
@@ -248,6 +261,21 @@ export function PaneCard({
                 className="text-muted-foreground hover:text-foreground"
               >
                 <Camera className="size-3.5" aria-hidden="true" />
+              </Button>
+            </StudioTooltip>
+
+            <StudioTooltip label="User-Agent 변경" side="top">
+              <Button
+                type="button"
+                variant={item.customUserAgent ? 'accentSoft' : 'outline'}
+                size="icon-xs"
+                data-action="user-agent"
+                aria-label="이 화면의 User-Agent 변경"
+                aria-haspopup="dialog"
+                onClick={() => onEditUserAgent(item.id)}
+                className={item.customUserAgent ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'}
+              >
+                <Fingerprint className="size-3.5" aria-hidden="true" />
               </Button>
             </StudioTooltip>
 

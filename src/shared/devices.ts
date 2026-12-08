@@ -149,7 +149,11 @@ export type BrowserIdentity = Readonly<{
 // Default browser on each platform: Safari on Apple mobile (iPadOS asks for the desktop
 // site by default), Chrome elsewhere. Strings follow the frozen/reduced UA formats.
 export function deviceIdentity(preset: Device, chromeVersion: string): BrowserIdentity {
-  const platform = preset.platform ?? (preset.mobile ? 'android' : 'macos');
+  // Android tablets drop "Mobile"; foldables keep the phone UA even when open.
+  const phone = Math.min(preset.closed.width, preset.closed.height) < 600;
+  return platformIdentity(preset.platform ?? (preset.mobile ? 'android' : 'macos'), phone, chromeVersion);
+}
+export function platformIdentity(platform: Platform, phone: boolean, chromeVersion: string): BrowserIdentity {
   const chrome = `Chrome/${chromeVersion.split('.')[0]}.0.0.0`;
   if (platform === 'ios') return {
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
@@ -163,12 +167,20 @@ export function deviceIdentity(preset: Device, chromeVersion: string): BrowserId
     userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} Safari/537.36`,
     hints: { mobile: false, platform: 'macOS' },
   };
-  // Android tablets drop "Mobile"; foldables keep the phone UA even when open.
-  const phone = Math.min(preset.closed.width, preset.closed.height) < 600;
   return {
     userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} ${phone ? 'Mobile ' : ''}Safari/537.36`,
     hints: { mobile: phone, platform: 'Android' },
   };
+}
+// Quick picks for the custom UA editor, one per default browser identity.
+export function commonUserAgents(chromeVersion: string): { id: string; label: string; userAgent: string }[] {
+  return ([
+    ['iphone', 'iPhone Safari', 'ios', true],
+    ['ipad', 'iPad Safari', 'ipados', false],
+    ['android-phone', 'Android 휴대폰 Chrome', 'android', true],
+    ['android-tablet', 'Android 태블릿 Chrome', 'android', false],
+    ['mac', 'Mac Chrome', 'macos', false],
+  ] as const).map(([id, label, platform, phone]) => ({ id, label, userAgent: platformIdentity(platform, phone, chromeVersion).userAgent }));
 }
 export function deviceChoices(id: unknown, pair: boolean, extra: readonly Device[] = []): DeviceChoice[] {
   const device = findDevice(id, extra);

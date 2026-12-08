@@ -10,7 +10,7 @@ import type { Mode, Profile } from '../shared/model.ts';
 import { consolePaneLabel } from '../shared/pane-label.ts';
 import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
-import { isPageScheme } from '../shared/frame-conditions.ts';
+import { isPageScheme, userAgentInput } from '../shared/frame-conditions.ts';
 import type { PageScheme } from '../shared/frame-conditions.ts';
 import { startDemo } from './demo.ts';
 import { CaptureAllError, composeResponsiveCapture } from './capture-all.ts';
@@ -21,7 +21,7 @@ import { verifyConsole } from './verify-console.ts';
 import { verifyFrameConditions } from './verify-frame-conditions.ts';
 import { verifySyncToggles } from './verify-sync-toggles.ts';
 import { loadSettings, saveSettings } from './settings.ts';
-import { allDevicePresets, deviceChoices, deviceFoldGuide, deviceIdentity, deviceScreen, findDevice, initialDevices } from '../shared/devices.ts';
+import { allDevicePresets, commonUserAgents, deviceChoices, deviceFoldGuide, deviceIdentity, deviceScreen, findDevice, initialDevices } from '../shared/devices.ts';
 import type { BrowserIdentity, DeviceChoice } from '../shared/devices.ts';
 import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeDeviceChoices } from '../shared/settings.ts';
 import type { AppSettings } from '../shared/settings.ts';
@@ -41,7 +41,7 @@ function loadAppIcon() {
   return icon.isEmpty() ? undefined : icon;
 }
 const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
-type Conditions = { pageScheme: PageScheme };
+type Conditions = { pageScheme: PageScheme; customUserAgent?: string };
 type Emulation = { metrics: ReturnType<typeof responsiveMetrics>; pageScheme: PageScheme };
 type Pane = {
   id: string; clip: View; view: WebContentsView; contents: WebContents; profile: Profile; error: string; ready: boolean;
@@ -105,6 +105,19 @@ function getSession(profile: Profile) {
   }
   return ses;
 }
+// A custom UA wins over the preset; it sends no client hints because their values are unknown.
+function presetIdentity(p: Pane) {
+  const preset = findDevice(p.device?.id, settings.customPresets);
+  return preset && deviceIdentity(preset, process.versions.chrome);
+}
+function applyIdentity(p: Pane) {
+  const { contents } = p;
+  const custom = p.conditions.customUserAgent;
+  const identity: BrowserIdentity | undefined = custom ? { userAgent: custom, hints: null } : presetIdentity(p);
+  if (identity) frameIdentities.set(contents.id, identity);
+  else frameIdentities.delete(contents.id);
+  contents.setUserAgent(identity?.userAgent ?? contents.session.getUserAgent());
+}
 function openFrameTools(pane: Pane, point?: { x: number; y: number }) {
   const { contents } = pane;
   if (!active.includes(pane) || contents.isDestroyed() || contents.isCrashed()) return;
@@ -121,16 +134,11 @@ function make(selection: Selection): Pane {
   const view = new WebContentsView({ webPreferences: { ...hardened, session: getSession(profile), preload: actionPreload } });
   clip.addChildView(view);
   const contents = view.webContents;
-  const preset = device && findDevice(device.id, settings.customPresets);
-  if (preset) {
-    // Set before the first load so server-side UA sniffing sees the device, not Electron.
-    const identity = deviceIdentity(preset, process.versions.chrome);
-    contents.setUserAgent(identity.userAgent);
-    const contentsId = contents.id;
-    frameIdentities.set(contentsId, identity);
-    contents.once('destroyed', () => frameIdentities.delete(contentsId));
-  }
   const p: Pane = { id, clip, view, contents, profile, device, conditions, error: '', ready: false };
+  // Set before the first load so server-side UA sniffing sees the device, not Electron.
+  applyIdentity(p);
+  const contentsId = contents.id;
+  contents.once('destroyed', () => frameIdentities.delete(contentsId));
   contents.on('console-message', ({ level, message }) => {
     const index = active.indexOf(p);
     if (index < 0) return;
@@ -248,6 +256,8 @@ function state() {
         id: p.id, profile: p.profile, navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
         status: p.error || (p.contents.isDestroyed() ? '화면이 종료됐어요.' : p.contents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
         ...p.conditions,
+        userAgent: p.contents.isDestroyed() ? '' : p.contents.getUserAgent(),
+        defaultUserAgent: presetIdentity(p)?.userAgent ?? (p.contents.isDestroyed() ? '' : p.contents.session.getUserAgent()),
         preset: preset && screen && {
           name: preset.name, mobile: preset.mobile, foldable: !!preset.open, posture: p.device?.posture,
           screen, foldGuide
@@ -829,6 +839,14 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     if (!pane) return;
     pane.conditions.pageScheme = data;
     bounds();
+  } else if (action === 'frame-user-agent') {
+    const pane = active.find(p => p.id === payload);
+    const userAgent = userAgentInput(data);
+    if (!pane || userAgent === undefined || pane.contents.isDestroyed()) return;
+    if (userAgent) pane.conditions.customUserAgent = userAgent;
+    else delete pane.conditions.customUserAgent;
+    applyIdentity(pane);
+    if (pane.contents.getURL()) pane.contents.reload();
   } else if (action === 'frame-move' && mode === 'responsive') {
     const order = moveResponsiveOrder(active, selected.responsive, payload, data);
     if (order) {
@@ -910,7 +928,7 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     }
     // Responsive frames are one profile shown at several sizes.
     if (action === 'profile' && mode === 'sessions' && profiles.includes(data as Profile) && data !== p.profile) {
-      const selection = { id: p.id, profile: data as Profile, device: p.device };
+      const selection = { id: p.id, profile: data as Profile, device: p.device, conditions: p.conditions };
       selected[mode][payload] = selection;
       const current = p.view.webContents.getURL();
       const replacement = make(selection);
@@ -1154,6 +1172,14 @@ async function verifyDesktop() {
   await waitUntil(() => lastFrame.view.getVisible(), 'Shortcut must reveal the offscreen live preview');
   assert.equal(actionSync?.leader, leaderBeforeJump, 'Jumping to a frame must not switch the sync leader');
   assert.equal(await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker'), 1);
+  const lastAgent = '#panes article:nth-child(10) [data-action="user-agent"]';
+  await click(lastAgent);
+  await waitUntil(() => ui.webContents.executeJavaScript(`document.activeElement?.matches('[data-user-agent-dialog] [data-user-agent-input]')`),
+    'Opening the UA dialog must focus its field');
+  await waitUntil(() => overlayOpen && active.every(p => !p.view.getVisible()), 'The UA dialog must hide native views');
+  await ui.webContents.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await waitUntil(() => ui.webContents.executeJavaScript(`document.activeElement === document.querySelector(${JSON.stringify(lastAgent)})`),
+    'Escape must close the UA editor and restore focus to its button');
   await click('#panes article:nth-child(10) [data-action="device-remove"]');
   await waitUntil(() => active.length === 9, 'Removing a pane must release its view');
   await click(`[data-frame-jump="${active[0].id}"]`);
@@ -1301,6 +1327,28 @@ async function verifyDesktop() {
   await click('#console-toggle');
   await waitUntil(() => !consoleDockOpen && !fitsAbove(panelTop), 'Closing the console restores account preview height');
   assert.ok(fitsAbove(await dockTop()), 'Account frames must also leave the collapsed console header clickable');
+  const agentOf = (p: Pane) => async () => p.ready && !p.contents.isLoading()
+    ? await p.contents.executeJavaScript('navigator.userAgent').catch(() => '') : '';
+  const customAgent = 'Mozilla/5.0 (X11; Linux x86_64) NaranhiCustom/1.0';
+  await click('#panes article:first-child [data-action="user-agent"]');
+  await ui.webContents.executeJavaScript(`(() => {
+    const field = document.querySelector('[data-user-agent-dialog] [data-user-agent-input]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, ${JSON.stringify(customAgent)});
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click('[data-user-agent-dialog] [data-action="user-agent-apply"]');
+  await waitUntil(async () => await agentOf(active[0])() === customAgent, 'A custom UA must reload the frame with that UA');
+  assert.notEqual(await agentOf(active[1])(), customAgent, 'A custom UA must stay on its own frame');
+  await waitUntil(() => ui.webContents.executeJavaScript('!!document.querySelector("#panes article:first-child [data-custom-user-agent]")'),
+    'The card must mark a custom UA');
+  const iphoneAgent = commonUserAgents(process.versions.chrome).find(pick => pick.id === 'iphone')!.userAgent;
+  await click('#panes article:first-child [data-action="user-agent"]');
+  await click('[data-user-agent-dialog] [data-user-agent-pick="iphone"]');
+  await click('[data-user-agent-dialog] [data-action="user-agent-apply"]');
+  await waitUntil(async () => await agentOf(active[0])() === iphoneAgent, 'A quick pick must fill and apply its UA');
+  await click('#panes article:first-child [data-action="user-agent"]');
+  await click('[data-user-agent-dialog] [data-action="user-agent-reset"]');
+  await waitUntil(async () => await agentOf(active[0])() === active[0].contents.session.getUserAgent(), 'Resetting must restore the default UA');
   await click('#panes article:first-child [data-action="inspect"]');
   const inspected = active[0].view.webContents;
   await waitUntil(() => !!inspected.devToolsWebContents, 'Card action must bind a frontend to the selected account');
