@@ -38,6 +38,25 @@ test('a fresh build resolves the app entry, shared modules and UI assets under d
     for (const file of [appEntry, ...entries.filter(path => path.endsWith('.cjs')), ...assets.filter(path => path.endsWith('.js'))]) {
       await run(process.execPath, ['--check', file]);
     }
+
+    const isModule = (path: string) => /\.[cm]?js$/.test(path);
+    const visited = new Set<string>();
+    const pending = [appEntry, ...entries.filter(isModule), ...assets.filter(isModule)];
+    while (pending.length) {
+      const file = pending.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const source = await readFile(file, 'utf8');
+      const refs = [
+        ...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*)['"](\.\.?\/[^'"]+)['"]/g),
+        ...source.matchAll(/new URL\(\s*['"](\.\.?\/[^'"]+)['"],\s*import\.meta\.url\)/g),
+      ].map(([, ref]) => resolve(dirname(file), ref));
+      for (const ref of refs) {
+        await access(ref).catch(() => assert.fail(`${file} references missing ${ref}`));
+        if (isModule(ref)) pending.push(ref);
+      }
+    }
+    assert.ok(visited.size > entries.filter(isModule).length, 'The import walk must reach modules beyond the app entry');
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
