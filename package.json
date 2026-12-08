@@ -17,7 +17,8 @@
     "format:check": "oxfmt --check",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check",
     "test": "node --test \"src/tests/*.test.ts\"",
-    "test:desktop": "pnpm run build && electron . --verify-desktop"
+    "test:desktop": "pnpm run build && electron . --verify-desktop",
+    "dist:mac": "pnpm run build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@radix-ui/react-separator": "^1.2.0",
@@ -39,6 +40,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "45.6.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",

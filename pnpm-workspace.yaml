@@ -1,5 +1,6 @@
 allowBuilds:
   '@parcel/watcher': true
+  electron-winstaller: false
   esbuild: true
 minimumReleaseAgeExclude:
   - electron@45.6.0

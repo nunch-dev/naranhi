@@ -1,0 +1,37 @@
+appId: dev.nunch.naranhi
+# productName(번들·헬퍼 앱 이름)과 CFBundleName에 한글이 들어가면 패키지된 Electron이 시작 직후 SIGTRAP으로 종료된다.
+# 두 값은 ASCII로 두고, 한글 이름은 표시 이름(CFBundleDisplayName)과 ko.lproj 현지화로만 제공한다.
+productName: Naranhi
+copyright: Copyright © 2026 nunch-dev
+artifactName: Naranhi-${version}-${arch}.${ext}
+directories:
+  output: release
+# 앱 코드는 electron-vite가 out/에 모두 번들하므로 node_modules는 포함하지 않는다.
+files:
+  - out/**
+  - package.json
+  - '!node_modules/**'
+mac:
+  category: public.app-category.developer-tools
+  icon: src/assets/icon.icns
+  extendInfo:
+    CFBundleDisplayName: 나란히
+    LSHasLocalizedDisplayName: true
+  extraResources:
+    - from: resources/mac/ko.lproj/InfoPlist.strings
+      to: ko.lproj/InfoPlist.strings
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # Apple Developer ID 없이 ad-hoc 서명한다. 공증은 할 수 없으므로 첫 실행 시 사용자가 Gatekeeper를 직접 허용해야 한다.
+  identity: '-'
+  hardenedRuntime: false
+dmg:
+  title: 나란히 ${version}
+publish:
+  provider: github
+  owner: nunch-dev
+  repo: naranhi
+  releaseType: draft
