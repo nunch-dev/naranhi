@@ -6,9 +6,10 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "strict": true,
+    "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.cts"]
+  "include": ["electron.vite.config.ts", "src/**/*.ts", "src/**/*.tsx"]
 }
