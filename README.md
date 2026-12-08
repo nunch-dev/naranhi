@@ -6,7 +6,7 @@
   <p>Electron 45 · React 19 · TypeScript · Tailwind CSS</p>
   <p>
     <a href="#주요-기능">주요 기능</a> ·
-    <a href="#시작하기">시작하기</a> ·
+    <a href="#설치">설치</a> ·
     <a href="#단축키-및-조작">단축키 및 조작</a> ·
     <a href="#개발-및-검증">개발 및 검증</a> ·
     <a href="#프로젝트-구조">프로젝트 구조</a> ·
@@ -29,13 +29,32 @@
 - **통합 콘솔 · 개발자 도구:** 전체 프레임 로그 수집·필터링·검색 및 프레임별 독립 개발자 도구·요소 검사 실행
 - **전체 · 개별 PNG 캡처:** 화면 밖 프레임까지 기기명·뷰포트 헤더를 포함해 한 장으로 저장하거나 프레임별 개별 저장
 
-## 시작하기
+## 설치
 
-macOS 환경을 우선 지원하며, Node.js `24` 이상과 pnpm `12.16.1`이 필요합니다.
+현재 macOS(Apple Silicon·Intel)만 지원하며, Windows는 추후 지원 예정입니다.
+
+1. [Releases](https://github.com/nunch-dev/naranhi/releases/latest)에서 Mac에 맞는 DMG 다운로드
+   - Apple Silicon(M1 이후): `Naranhi-<버전>-arm64.dmg`
+   - Intel: `Naranhi-<버전>-x64.dmg`
+2. DMG를 열고 `Naranhi`를 `응용 프로그램` 폴더로 드래그
+3. 첫 실행 시 Gatekeeper 허용 (아래 중 하나)
+   - `Naranhi` 실행 → 경고 닫기 → **시스템 설정 › 개인정보 보호 및 보안**에서 **그래도 열기** 클릭
+   - 터미널에서 다운로드 격리 속성 제거:
+
+     ```sh
+     xattr -dr com.apple.quarantine /Applications/Naranhi.app
+     ```
+
+> Apple 공증 없이 ad-hoc 서명으로 배포하므로 첫 실행 시 "확인되지 않은 개발자" 경고가 표시됩니다. 자동 업데이트는 지원하지 않으며, 새 버전은 Releases에서 다시 내려받아 덮어씁니다.
+
+### 소스에서 빌드
+
+Node.js `24` 이상과 pnpm `12.16.1`이 필요합니다. 직접 빌드한 앱은 다운로드 격리 속성이 없어 Gatekeeper 허용 없이 실행됩니다.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm start
+pnpm start          # 바로 실행
+pnpm run dist:mac   # release/에 .app·DMG·ZIP 생성
 ```
 
 > HTTP/HTTPS 주소를 지원하며, 스킴 생략 시 `localhost`·루프백은 `http://`, 그 외에는 `https://`로 연결합니다.
@@ -59,6 +78,12 @@ pnpm start
 | `pnpm run check`        | 타입 검사 · 린트 · 포맷 일괄 검증                      |
 | `pnpm test`             | 단위 테스트 실행 (`node --test "src/tests/*.test.ts"`) |
 | `pnpm run test:desktop` | Electron 데스크톱 통합 검증 (GUI 환경 필요)            |
+| `pnpm run dist:mac`     | macOS용 DMG·ZIP 패키징 (`release/`, ad-hoc 서명)       |
+
+### 릴리스
+
+- `package.json`의 `version`을 올리고 같은 버전의 `v<버전>` 태그를 push하면 GitHub Actions(`.github/workflows/release.yml`)가 검증·패키징 후 Release **초안**에 DMG·ZIP 업로드
+- 초안 내용을 확인한 뒤 GitHub에서 직접 게시
 
 ## 프로젝트 구조
 
@@ -70,6 +95,8 @@ pnpm start
 - `src/tests/`: 단위 테스트
 - `src/verify/`: 데스크톱 통합 검증 및 데모 스크립트
 - `electron.vite.config.ts`: `electron-vite` 빌드·개발 설정
+- `electron-builder.yml`: macOS 패키징·ad-hoc 서명·GitHub Releases 배포 설정
+- `resources/mac/`: 앱 번들에 포함되는 macOS 현지화 파일(`ko.lproj/InfoPlist.strings`)
 
 ## 제한 사항
 
