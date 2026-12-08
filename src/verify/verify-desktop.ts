@@ -100,12 +100,13 @@ export async function verifyDesktop<P extends DesktopPane>(harness: DesktopHarne
     { id: 'iphone-17', width: 402, height: 874, dpr: 3 },
     { id: 'ipad-11', width: 834, height: 1210, dpr: 2 },
     { id: 'macbook-air-m1', width: 1440, height: 900, dpr: 2 },
+    { id: 'desktop-fhd', width: 1920, height: 1080, dpr: 1 },
   ];
   await choose('responsive');
   assert.deepEqual(
     panes().map(p => p.device?.id),
     startupDevices.map(d => d.id),
-    'Startup must open the four default devices in order',
+    'Startup must open the five default devices in order',
   );
   assert.ok(
     panes().every(p => !p.appliedMetrics),

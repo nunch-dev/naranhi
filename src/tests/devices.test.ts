@@ -53,7 +53,7 @@ test('catalog contains the Fold lineup, Galaxy/Android series, Apple iPhone Duo 
   assert.equal(new Set(devicePresets.map(p => p.id)).size, devicePresets.length);
 });
 
-test('fresh layouts start with Galaxy, iPhone, iPad and MacBook; desktop is opt-in', () => {
+test('fresh layouts start with Galaxy, iPhone, iPad, MacBook and FHD desktop; 4K is opt-in', () => {
   const workspaces = initialDevices.map(choice => {
     const device = findDevice(choice.id);
     assert.ok(device, choice.id);
@@ -71,8 +71,12 @@ test('fresh layouts start with Galaxy, iPhone, iPad and MacBook; desktop is opt-
     { id: 'iphone-17', mobile: true, width: 402, height: 874, dpr: 3 },
     { id: 'ipad-11', mobile: true, width: 834, height: 1210, dpr: 2 },
     { id: 'macbook-air-m1', mobile: false, width: 1440, height: 900, dpr: 2 },
+    { id: 'desktop-fhd', mobile: false, width: 1920, height: 1080, dpr: 1 },
   ]);
   assert.deepEqual(deviceChoices('imac-24-m4', false), [{ id: 'imac-24-m4', posture: 'closed' }]);
+  const uhd = findDevice('desktop-4k');
+  assert.ok(uhd);
+  assert.deepEqual(deviceScreen(uhd, 'closed', 'portrait'), { width: 3840, height: 2160, dpr: 1 });
 });
 
 const identity = (id: string) => deviceIdentity(findDevice(id)!, '140.0.7339.80');

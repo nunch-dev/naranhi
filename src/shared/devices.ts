@@ -62,6 +62,9 @@ export const devicePresets: readonly Device[] = [
   // 패널 해상도나 브라우저 뷰포트 측정값이 아닌 배율이 적용된 근사 CSS 작업 영역입니다.
   on('macos', plain('macbook-air-m1', 'MacBook Air 13″ (M1)', 'Mac', 1440, 900, 2, false)),
   on('macos', plain('imac-24-m4', 'iMac 24″ (M4)', 'Mac', 2240, 1260, 2, false)),
+  // 100% 배율 모니터 기준의 CSS 뷰포트입니다.
+  plain('desktop-fhd', '데스크톱 FHD (1920×1080)', '데스크톱', 1920, 1080, 1, false),
+  plain('desktop-4k', '데스크톱 4K UHD (3840×2160)', '데스크톱', 3840, 2160, 1, false),
   plain('galaxy-s23', 'Galaxy S23', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24', 'Galaxy S24', 'Galaxy / Android', 360, 780, 3),
   plain('galaxy-s24-plus', 'Galaxy S24+', 'Galaxy / Android', 412, 892, 3.5),
@@ -111,6 +114,7 @@ export const initialDevices: readonly DeviceChoice[] = [
   'iphone-17',
   'ipad-11',
   'macbook-air-m1',
+  'desktop-fhd',
 ].map(id => ({ id, posture: 'closed' }));
 
 const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -125,8 +129,8 @@ const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['아이폰', ['iphone']],
   ['아이패드', ['ipad']],
   ['맥북', ['macbook']],
-  ['데스크톱', ['imac']],
-  ['데스크탑', ['imac']],
+  ['데스크톱', ['imac', 'desktop']],
+  ['데스크탑', ['imac', 'desktop']],
   ['픽셀', ['pixel']],
   ['안드로이드', ['android', 'galaxy', 'pixel']],
 ];
