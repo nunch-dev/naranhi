@@ -46,6 +46,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(import.meta.dirname, 'src/renderer'),
+    server: { port: 45208 },
     plugins: [react(), tailwindcss(), devCspPlugin],
   },
 });
