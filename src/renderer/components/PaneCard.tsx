@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CodeXml,
-  Ellipsis,
   FoldHorizontal,
   GripVertical,
   Maximize2,
@@ -95,35 +94,6 @@ export function PaneCard({
   const postureLabel = isOpen ? '폴더블 화면 접기' : '폴더블 화면 펼치기';
   const status = item.status === '준비됨' ? '' : item.status;
   const canRemove = mode === 'responsive' && total > 1;
-  const [moreOpen, setMoreOpen] = React.useState(false);
-  const moreButtonRef = React.useRef<HTMLButtonElement>(null);
-  const moreActionsRef = React.useRef<HTMLDivElement>(null);
-  const moreActionsId = `frame-${item.id}-more-actions`;
-
-  const isInMoreActions = React.useCallback((target: EventTarget | null) => {
-    return target instanceof Node &&
-      (moreButtonRef.current?.contains(target) || moreActionsRef.current?.contains(target));
-  }, []);
-
-  React.useEffect(() => {
-    if (!moreOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!isInMoreActions(event.target)) setMoreOpen(false);
-    };
-    // The native preview does not send pointer events through the renderer DOM.
-    const onWindowBlur = () => setMoreOpen(false);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('blur', onWindowBlur);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('blur', onWindowBlur);
-    };
-  }, [isInMoreActions, moreOpen]);
-
-  function closeMoreAndRestoreFocus() {
-    setMoreOpen(false);
-    moreButtonRef.current?.focus();
-  }
 
   const cardStyle: React.CSSProperties | undefined =
     mode === 'responsive'
@@ -143,19 +113,7 @@ export function PaneCard({
       data-leader={String(isLeader)}
       style={cardStyle}
     >
-      <div
-        className="pane-tools"
-        onBlur={event => {
-          if (moreOpen && !isInMoreActions(event.relatedTarget)) setMoreOpen(false);
-        }}
-        onKeyDown={event => {
-          if (moreOpen && event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            closeMoreAndRestoreFocus();
-          }
-        }}
-      >
+      <div className="pane-tools">
         <div className="flex min-w-0 items-center gap-1.5">
           <div
             className="pane-heading flex-1"
@@ -195,29 +153,10 @@ export function PaneCard({
             </label>
           )}
 
-          <StudioTooltip label="추가 작업" side="top">
-            <Button
-              ref={moreButtonRef}
-              type="button"
-              variant={moreOpen ? 'accentSoft' : 'outline'}
-              size="icon-xs"
-              data-action="more"
-              aria-label="추가 작업"
-              aria-expanded={moreOpen}
-              aria-controls={moreActionsId}
-              onClick={event => {
-                event.currentTarget.focus();
-                setMoreOpen(!moreOpen);
-              }}
-              className="shrink-0"
-            >
-              <Ellipsis className="size-4" aria-hidden="true" />
-            </Button>
-          </StudioTooltip>
         </div>
 
         <div className="pane-actions">
-          <div hidden={moreOpen} className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <select
               aria-label="로그인 프로필"
               hidden={mode === 'responsive'}
@@ -284,6 +223,20 @@ export function PaneCard({
               </Button>
             </StudioTooltip>
 
+            <StudioTooltip label={inspectLabel} side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                data-action="inspect"
+                aria-label={inspectLabel}
+                onClick={() => onCommand('inspect', index)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <CodeXml className="size-3.5" aria-hidden="true" />
+              </Button>
+            </StudioTooltip>
+
             <StudioTooltip label="현재 화면 PNG로 저장" side="top">
               <Button
                 type="button"
@@ -297,40 +250,21 @@ export function PaneCard({
                 <Camera className="size-3.5" aria-hidden="true" />
               </Button>
             </StudioTooltip>
-          </div>
 
-          <div ref={moreActionsRef} id={moreActionsId} hidden={!moreOpen} className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              data-action="inspect"
-              aria-label={inspectLabel}
-              onClick={() => {
-                closeMoreAndRestoreFocus();
-                onCommand('inspect', index);
-              }}
-              className="h-6 gap-1 px-1.5"
-            >
-              <CodeXml className="size-3.5" aria-hidden="true" />
-              개발자 도구
-            </Button>
             {canRemove && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                data-action="device-remove"
-                aria-label="이 기기 화면 닫기"
-                onClick={() => {
-                  closeMoreAndRestoreFocus();
-                  onCommand('device-remove', index);
-                }}
-                className="h-6 gap-1 px-1.5 hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-                화면 닫기
-              </Button>
+              <StudioTooltip label="이 기기 화면 닫기" side="top">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  data-action="device-remove"
+                  aria-label="이 기기 화면 닫기"
+                  onClick={() => onCommand('device-remove', index)}
+                  className="text-muted-foreground hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </Button>
+              </StudioTooltip>
             )}
           </div>
 

@@ -1037,7 +1037,6 @@ async function verifyDesktop() {
   const iphoneCard = `#panes article[data-pane="${iphone.id}"]`;
   const hasIphoneCard = () => ui.webContents.executeJavaScript(`Boolean(document.querySelector(${JSON.stringify(iphoneCard)}))`);
   await waitUntil(hasIphoneCard, 'Shell must show the default iPhone card');
-  await click(`${iphoneCard} [data-action="more"]`);
   await click(`${iphoneCard} [data-action="device-remove"]`);
   await waitUntil(async () => !active.includes(iphone) && !(await hasIphoneCard()), 'Removing the iPhone must release its page and card');
   assert.deepEqual(active.map(p => p.device?.id), ['galaxy-s25', 'ipad-11', 'macbook-air-m1']);
@@ -1155,11 +1154,6 @@ async function verifyDesktop() {
   await waitUntil(() => lastFrame.view.getVisible(), 'Shortcut must reveal the offscreen live preview');
   assert.equal(actionSync?.leader, leaderBeforeJump, 'Jumping to a frame must not switch the sync leader');
   assert.equal(await lastFrame.contents.executeJavaScript('window.jumpDocumentMarker'), 1);
-  const lastMore = '#panes article:nth-child(10) [data-action="more"]';
-  await click(lastMore);
-  await ui.webContents.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  assert.equal(await ui.webContents.executeJavaScript(`document.activeElement === document.querySelector(${JSON.stringify(lastMore)})`), true);
-  await click(lastMore);
   await click('#panes article:nth-child(10) [data-action="device-remove"]');
   await waitUntil(() => active.length === 9, 'Removing a pane must release its view');
   await click(`[data-frame-jump="${active[0].id}"]`);
@@ -1307,13 +1301,11 @@ async function verifyDesktop() {
   await click('#console-toggle');
   await waitUntil(() => !consoleDockOpen && !fitsAbove(panelTop), 'Closing the console restores account preview height');
   assert.ok(fitsAbove(await dockTop()), 'Account frames must also leave the collapsed console header clickable');
-  await click('#panes article:first-child [data-action="more"]');
   await click('#panes article:first-child [data-action="inspect"]');
   const inspected = active[0].view.webContents;
   await waitUntil(() => !!inspected.devToolsWebContents, 'Card action must bind a frontend to the selected account');
   const firstFrontend = inspected.devToolsWebContents;
   assert.equal(await dockTop(), win.getContentBounds().height - paneGrid.consoleBarHeight, 'Opening DevTools must leave the collapsed console alone');
-  await click('#panes article:nth-child(2) [data-action="more"]');
   await click('#panes article:nth-child(2) [data-action="inspect"]');
   await waitUntil(() => !!firstFrontend?.isDestroyed() && !!active[1].view.webContents.devToolsWebContents,
     'Changing the target must disconnect the previous account');
