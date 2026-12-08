@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIN_FRAME_WIDTH } from '../shared/frames.ts';
 import { STRIP_GAP } from '../shared/grid-layout.ts';
-import { frameCapacity, frameScaleMultiplier, layoutFrames, RESPONSIVE_CARD_CHROME_HEIGHT } from '../renderer/frame-layout.ts';
-import type { DragPreview, FitMode, LayoutItem } from '../renderer/frame-layout.ts';
+import { frameCapacity, frameScaleMultiplier, layoutFrames, RESPONSIVE_CARD_CHROME_HEIGHT } from '../renderer/features/canvas/frame-layout.ts';
+import type { DragPreview, FitMode, LayoutItem } from '../renderer/features/canvas/frame-layout.ts';
 
 const desktop = { width: 1440, height: 900 };
 const capacity = { width: 2000, height: 1200 };

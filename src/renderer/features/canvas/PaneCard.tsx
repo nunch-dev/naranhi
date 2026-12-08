@@ -18,15 +18,15 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
-import { isPageScheme } from '../../shared/frame-conditions.ts';
-import type { PageScheme } from '../../shared/frame-conditions.ts';
-import { MIN_FRAME_WIDTH } from '../../shared/frames.ts';
-import type { FrameSize } from '../../shared/frames.ts';
-import { consolePaneLabel } from '../../shared/pane-label.ts';
-import type { PaneItem } from '../types.ts';
-import { Button } from './ui/button.tsx';
-import { Badge } from './ui/badge.tsx';
-import { StudioTooltip } from './ui/tooltip.tsx';
+import { isPageScheme } from '../../../shared/frame-conditions.ts';
+import type { PageScheme } from '../../../shared/frame-conditions.ts';
+import { MIN_FRAME_WIDTH } from '../../../shared/frames.ts';
+import type { FrameSize } from '../../../shared/frames.ts';
+import type { PaneItem } from '../../../shared/ipc.ts';
+import { consolePaneLabel } from '../../../shared/pane-label.ts';
+import { Button } from '../../ui/button.tsx';
+import { Badge } from '../../ui/badge.tsx';
+import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 const navigationLabels: Record<NonNullable<PaneItem['navigation']>, string> = {
   reference: '기준 화면',

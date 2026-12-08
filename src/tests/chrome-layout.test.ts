@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { paneGrid } from '../shared/model.ts';
 
-const css = readFileSync(new URL('../renderer/shell.css', import.meta.url), 'utf8');
-const paneCardTsx = readFileSync(new URL('../renderer/components/PaneCard.tsx', import.meta.url), 'utf8');
-const presetTrayTsx = readFileSync(new URL('../renderer/components/PresetTray.tsx', import.meta.url), 'utf8');
-const optionsTsx = readFileSync(new URL('../renderer/components/OptionsPage.tsx', import.meta.url), 'utf8');
-const customPresetsTsx = readFileSync(new URL('../renderer/components/CustomPresetsPanel.tsx', import.meta.url), 'utf8');
-const topBarTsx = readFileSync(new URL('../renderer/components/TopBar.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../renderer/styles/shell.css', import.meta.url), 'utf8');
+const paneCardTsx = readFileSync(new URL('../renderer/features/canvas/PaneCard.tsx', import.meta.url), 'utf8');
+const presetTrayTsx = readFileSync(new URL('../renderer/features/presets/PresetTray.tsx', import.meta.url), 'utf8');
+const optionsTsx = readFileSync(new URL('../renderer/features/options/OptionsPage.tsx', import.meta.url), 'utf8');
+const customPresetsTsx = readFileSync(new URL('../renderer/features/presets/CustomPresetsPanel.tsx', import.meta.url), 'utf8');
+const topBarTsx = readFileSync(new URL('../renderer/features/toolbar/TopBar.tsx', import.meta.url), 'utf8');
 
 function block(selector: RegExp) {
   const found = css.match(selector);

@@ -1,9 +1,9 @@
-import { defaultFrameScale, fitAllFramesScales, fitFrame, fitWindowScale, MIN_FRAME_WIDTH } from '../shared/frames.ts';
-import type { FrameSize } from '../shared/frames.ts';
-import { layoutHorizontalStrip, previewHorizontalStrip, STRIP_GAP } from '../shared/grid-layout.ts';
-import type { StripItem, StripPlacement } from '../shared/grid-layout.ts';
-import { paneGrid } from '../shared/model.ts';
-import type { ScalePreset } from './types.ts';
+import { defaultFrameScale, fitAllFramesScales, fitFrame, fitWindowScale, MIN_FRAME_WIDTH } from '../../../shared/frames.ts';
+import type { FrameSize } from '../../../shared/frames.ts';
+import { layoutHorizontalStrip, previewHorizontalStrip, STRIP_GAP } from '../../../shared/grid-layout.ts';
+import type { StripItem, StripPlacement } from '../../../shared/grid-layout.ts';
+import type { ScalePreset } from '../../../shared/ipc.ts';
+import { paneGrid } from '../../../shared/model.ts';
 
 const FRAME_FOOTER_HEIGHT = 36;
 export const RESPONSIVE_CARD_CHROME_HEIGHT = paneGrid.toolsHeight + FRAME_FOOTER_HEIGHT;

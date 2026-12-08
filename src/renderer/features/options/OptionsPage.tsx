@@ -15,18 +15,18 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
-import { initialDevices } from '../../shared/devices.ts';
-import type { AppSettings, Preset, ScalePreset, ThemePreference } from '../types.ts';
-import { sizeText } from './DeviceMock.tsx';
-import { CustomPresetsPanel } from './CustomPresetsPanel.tsx';
-import { Button } from './ui/button.tsx';
-import { Input } from './ui/input.tsx';
-import { Badge } from './ui/badge.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.tsx';
-import { Switch } from './ui/switch.tsx';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs.tsx';
-import { Separator } from './ui/separator.tsx';
-import { StudioTooltip } from './ui/tooltip.tsx';
+import { initialDevices } from '../../../shared/devices.ts';
+import type { AppSettings, Preset, ScalePreset, ThemePreference } from '../../../shared/ipc.ts';
+import { sizeText } from '../presets/DeviceMock.tsx';
+import { CustomPresetsPanel } from '../presets/CustomPresetsPanel.tsx';
+import { Button } from '../../ui/button.tsx';
+import { Input } from '../../ui/input.tsx';
+import { Badge } from '../../ui/badge.tsx';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card.tsx';
+import { Switch } from '../../ui/switch.tsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.tsx';
+import { Separator } from '../../ui/separator.tsx';
+import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 export function OptionsPage({
   open,

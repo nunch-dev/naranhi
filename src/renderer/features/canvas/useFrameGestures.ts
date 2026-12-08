@@ -1,8 +1,8 @@
 import * as React from 'react';
-import { dragFrameScale, fitFrame } from '../shared/frames.ts';
-import type { FrameSize } from '../shared/frames.ts';
-import { layoutHorizontalStrip, previewHorizontalStrip, reorderHorizontalIndex, STRIP_GAP } from '../shared/grid-layout.ts';
-import type { StripItem, StripPlacement } from '../shared/grid-layout.ts';
+import { dragFrameScale, fitFrame } from '../../../shared/frames.ts';
+import type { FrameSize } from '../../../shared/frames.ts';
+import { layoutHorizontalStrip, previewHorizontalStrip, reorderHorizontalIndex, STRIP_GAP } from '../../../shared/grid-layout.ts';
+import type { StripItem, StripPlacement } from '../../../shared/grid-layout.ts';
 import type { DragPreview } from './frame-layout.ts';
 
 type StripLayout = { stripItems: StripItem[]; placementById: ReadonlyMap<string, StripPlacement> };

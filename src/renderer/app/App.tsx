@@ -1,21 +1,22 @@
 import * as React from 'react';
-import { initialDevices } from '../shared/devices.ts';
-import { defaultFrameScale, fitFrame, fitWindowScale, MIN_FRAME_WIDTH, stepFrameScale } from '../shared/frames.ts';
-import type { FrameSize } from '../shared/frames.ts';
-import { paneGrid } from '../shared/model.ts';
-import { frameCapacity, frameScaleMultiplier, layoutFrames } from './frame-layout.ts';
-import type { FitMode } from './frame-layout.ts';
-import { useFrameGestures } from './useFrameGestures.ts';
-import type { AppSettings, PaneItem, PaneState, ThemePreference } from './types.ts';
-import { TopBar } from './components/TopBar.tsx';
-import { ConsolePanel, useConsoleFeed } from './components/ConsolePanel.tsx';
-import { PresetTray } from './components/PresetTray.tsx';
-import { FRAME_JUMP_HEIGHT, FrameJumpNav } from './components/FrameJumpNav.tsx';
-import { PaneCard } from './components/PaneCard.tsx';
-import { OptionsPage } from './components/OptionsPage.tsx';
-import { UserAgentDialog } from './components/UserAgentDialog.tsx';
-import { consolePaneLabel } from '../shared/pane-label.ts';
-import { TooltipProvider } from './components/ui/tooltip.tsx';
+import { initialDevices } from '../../shared/devices.ts';
+import { defaultFrameScale, fitFrame, fitWindowScale, MIN_FRAME_WIDTH, stepFrameScale } from '../../shared/frames.ts';
+import type { FrameSize } from '../../shared/frames.ts';
+import type { AppSettings, PaneItem, PaneState, ThemePreference } from '../../shared/ipc.ts';
+import { paneGrid } from '../../shared/model.ts';
+import { consolePaneLabel } from '../../shared/pane-label.ts';
+import { frameCapacity, frameScaleMultiplier, layoutFrames } from '../features/canvas/frame-layout.ts';
+import type { FitMode } from '../features/canvas/frame-layout.ts';
+import { FRAME_JUMP_HEIGHT, FrameJumpNav } from '../features/canvas/FrameJumpNav.tsx';
+import { PaneCard } from '../features/canvas/PaneCard.tsx';
+import { useFrameGestures } from '../features/canvas/useFrameGestures.ts';
+import { UserAgentDialog } from '../features/canvas/UserAgentDialog.tsx';
+import { ConsolePanel, useConsoleFeed } from '../features/console/ConsolePanel.tsx';
+import { OptionsPage } from '../features/options/OptionsPage.tsx';
+import { PresetTray } from '../features/presets/PresetTray.tsx';
+import { TopBar } from '../features/toolbar/TopBar.tsx';
+import { TooltipProvider } from '../ui/tooltip.tsx';
+import { getInitialPaneState, subscribeOpenOptions, subscribePaneState } from './usePaneBridge.ts';
 
 const themeOrder: readonly ThemePreference[] = ['system', 'light', 'dark'];
 
@@ -32,22 +33,8 @@ const defaultAppSettings: AppSettings = {
   customPresets: [],
 };
 
-let bufferedState: PaneState | null = null;
-let stateListener: ((state: PaneState) => void) | null = null;
-let openOptionsListener: (() => void) | null = null;
-let pendingOpenOptions = false;
-
-window.pane.subscribe(next => {
-  bufferedState = next;
-  stateListener?.(next);
-});
-window.pane.onOpenOptions(() => {
-  if (openOptionsListener) openOptionsListener();
-  else pendingOpenOptions = true;
-});
-
 export function App() {
-  const [paneState, setPaneState] = React.useState<PaneState | null>(() => bufferedState);
+  const [paneState, setPaneState] = React.useState<PaneState | null>(() => getInitialPaneState());
   const [urlInput, setUrlInput] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const [selectedPresetId, setSelectedPresetId] = React.useState('');
@@ -153,11 +140,7 @@ export function App() {
 
       settleMove(next);
     };
-    stateListener = handleState;
-    if (bufferedState) handleState(bufferedState);
-    return () => {
-      stateListener = null;
-    };
+    return subscribePaneState(handleState);
   }, []);
 
   const showOptionsFeedback = React.useCallback((message: string, isError = false) => {
@@ -242,14 +225,7 @@ export function App() {
   };
 
   React.useEffect(() => {
-    openOptionsListener = () => setOptions(!optionsOpenRef.current);
-    if (pendingOpenOptions) {
-      pendingOpenOptions = false;
-      openOptionsListener();
-    }
-    return () => {
-      openOptionsListener = null;
-    };
+    return subscribeOpenOptions(() => setOptions(!optionsOpenRef.current));
   }, [setOptions]);
 
   React.useEffect(() => {

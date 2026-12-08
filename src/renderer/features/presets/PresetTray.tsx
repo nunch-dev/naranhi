@@ -1,12 +1,12 @@
 import * as React from 'react';
 import { ArrowUpDown, Camera, ChevronDown, Columns3, CopyPlus, Plus, RotateCcw, Search, X } from 'lucide-react';
-import { filterDevicePresets } from '../../shared/devices.ts';
-import type { Preset } from '../types.ts';
+import { filterDevicePresets } from '../../../shared/devices.ts';
+import type { Preset } from '../../../shared/ipc.ts';
 import { DeviceMock, deviceKind, kindNames, sizeText } from './DeviceMock.tsx';
-import { Button } from './ui/button.tsx';
-import { Input } from './ui/input.tsx';
-import { Badge } from './ui/badge.tsx';
-import { StudioTooltip } from './ui/tooltip.tsx';
+import { Button } from '../../ui/button.tsx';
+import { Input } from '../../ui/input.tsx';
+import { Badge } from '../../ui/badge.tsx';
+import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 export function PresetTray({
   presets,

@@ -14,12 +14,11 @@ import {
   Sun,
   TextCursorInput,
 } from 'lucide-react';
-import type { SyncActions, SyncKind } from '../../shared/settings.ts';
-import type { ThemePreference } from '../types.ts';
-import { Button } from './ui/button.tsx';
-import { Input } from './ui/input.tsx';
-import { Badge } from './ui/badge.tsx';
-import { StudioTooltip } from './ui/tooltip.tsx';
+import type { SyncActions, SyncKind, ThemePreference } from '../../../shared/ipc.ts';
+import { Button } from '../../ui/button.tsx';
+import { Input } from '../../ui/input.tsx';
+import { Badge } from '../../ui/badge.tsx';
+import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 const themeTooltips: Record<ThemePreference, string> = {
   system: '테마: 시스템 · 클릭하여 라이트로 전환',

@@ -1,11 +1,11 @@
 import * as React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import type { Preset } from '../types.ts';
+import type { Preset } from '../../../shared/ipc.ts';
 import { sizeText } from './DeviceMock.tsx';
-import { Button } from './ui/button.tsx';
-import { Input } from './ui/input.tsx';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.tsx';
-import { Separator } from './ui/separator.tsx';
+import { Button } from '../../ui/button.tsx';
+import { Input } from '../../ui/input.tsx';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card.tsx';
+import { Separator } from '../../ui/separator.tsx';
 
 // Adds and removes the custom device presets shown in the preset tray.
 export function CustomPresetsPanel({

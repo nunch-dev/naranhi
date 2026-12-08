@@ -1,5 +1,5 @@
-import { deviceFoldGuide } from '../../shared/devices.ts';
-import type { DeviceScreen, Preset } from '../types.ts';
+import { deviceFoldGuide } from '../../../shared/devices.ts';
+import type { DeviceScreen, Preset } from '../../../shared/ipc.ts';
 
 export type DeviceKind = 'phone' | 'tablet' | 'laptop' | 'monitor' | 'fold';
 

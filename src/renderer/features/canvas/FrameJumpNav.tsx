@@ -1,4 +1,4 @@
-import type { PaneItem } from '../types.ts';
+import type { PaneItem } from '../../../shared/ipc.ts';
 
 export const FRAME_JUMP_HEIGHT = 44;
 

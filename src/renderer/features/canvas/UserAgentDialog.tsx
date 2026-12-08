@@ -1,9 +1,9 @@
 import * as React from 'react';
 import { Fingerprint, X } from 'lucide-react';
-import { commonUserAgents } from '../../shared/devices.ts';
-import { maxUserAgentLength, userAgentInput } from '../../shared/frame-conditions.ts';
-import type { PaneItem } from '../types.ts';
-import { Button } from './ui/button.tsx';
+import { commonUserAgents } from '../../../shared/devices.ts';
+import { maxUserAgentLength, userAgentInput } from '../../../shared/frame-conditions.ts';
+import type { PaneItem } from '../../../shared/ipc.ts';
+import { Button } from '../../ui/button.tsx';
 
 // UA strings are one header line; pasted line breaks become spaces instead of failing validation.
 const singleLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ');

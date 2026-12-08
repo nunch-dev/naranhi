@@ -1,6 +1,6 @@
 import * as React from 'react';
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
-import { cn } from '../../lib/utils.ts';
+import { cn } from '../lib/utils.ts';
 
 export const Separator = React.forwardRef<
   React.ComponentRef<typeof SeparatorPrimitive.Root>,

@@ -1,9 +1,8 @@
 import * as React from 'react';
 import { Ban, ChevronDown, CircleX, Search, TriangleAlert } from 'lucide-react';
-import { consolePaneLabel } from '../../shared/pane-label.ts';
-import type { Mode } from '../../shared/model.ts';
-import type { ConsoleEntry, PaneItem } from '../types.ts';
-import { Button } from './ui/button.tsx';
+import { consolePaneLabel } from '../../../shared/pane-label.ts';
+import type { ConsoleEntry, Mode, PaneItem } from '../../../shared/ipc.ts';
+import { Button } from '../../ui/button.tsx';
 
 const levelLabels = {
   error: '오류',
