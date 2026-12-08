@@ -1,14 +1,19 @@
-import { dialog, nativeTheme } from 'electron';
-import type { IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { dialog, nativeTheme } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import { followableActionURL } from '../../shared/actions.ts';
 import { deviceChoices, deviceScreen, findDevice, initialDevices } from '../../shared/devices.ts';
 import type { DeviceChoice } from '../../shared/devices.ts';
-import { followableActionURL } from '../../shared/actions.ts';
 import { isPageScheme, userAgentInput } from '../../shared/frame-conditions.ts';
 import { profiles, webURL, safeNavigation } from '../../shared/model.ts';
 import type { Profile } from '../../shared/model.ts';
-import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeDeviceChoices } from '../../shared/settings.ts';
+import {
+  defaultSettings,
+  isSyncKind,
+  parseCustomPreset,
+  sanitizeDeviceChoices,
+} from '../../shared/settings.ts';
 import type { AppSettings } from '../../shared/settings.ts';
 import { moveResponsiveOrder } from '../panes/frame-order.ts';
 import { parseFrameScene } from '../panes/frame-scene.ts';
@@ -27,13 +32,18 @@ function applySettingsPatch(controller: WorkbenchController, payload: unknown) {
   }
   if (typeof patch.showGrid === 'boolean') next.showGrid = patch.showGrid;
   if (typeof patch.showFoldGuides === 'boolean') next.showFoldGuides = patch.showFoldGuides;
-  if (patch.scalePreset === 'compact' || patch.scalePreset === 'standard' || patch.scalePreset === 'large') {
+  if (
+    patch.scalePreset === 'compact' ||
+    patch.scalePreset === 'standard' ||
+    patch.scalePreset === 'large'
+  ) {
     next.scalePreset = patch.scalePreset;
   }
   if (patch.gridCompaction === 'vertical' || patch.gridCompaction === 'free') {
     next.gridCompaction = patch.gridCompaction;
   }
-  if (patch.defaultMode === 'responsive' || patch.defaultMode === 'sessions') next.defaultMode = patch.defaultMode;
+  if (patch.defaultMode === 'responsive' || patch.defaultMode === 'sessions')
+    next.defaultMode = patch.defaultMode;
   if (typeof patch.defaultUrl === 'string') {
     const trimmed = patch.defaultUrl.trim();
     next.defaultUrl = trimmed ? webURL(trimmed) : '';
@@ -42,11 +52,16 @@ function applySettingsPatch(controller: WorkbenchController, payload: unknown) {
   controller.actionSync.syncResponsive();
   controller.bounds();
   controller.syncAllFoldGuides();
-  controller.persistSettings();
+  void controller.persistSettings();
   controller.state();
 }
 
-function handleSettingsCommand(controller: WorkbenchController, action: string, payload: unknown, data: unknown) {
+function handleSettingsCommand(
+  controller: WorkbenchController,
+  action: string,
+  payload: unknown,
+  data: unknown,
+) {
   const settings = controller.getSettings();
   const selected = controller.getSelected();
   if (action === 'theme') {
@@ -54,13 +69,17 @@ function handleSettingsCommand(controller: WorkbenchController, action: string, 
     controller.setSettings({ ...settings, theme: payload });
     nativeTheme.themeSource = payload;
     controller.syncWindowBackground();
-    controller.persistSettings();
+    void controller.persistSettings();
     controller.state();
     return;
   }
   if (action === 'sync-toggle') {
-    if (!isSyncKind(payload) || typeof data !== 'boolean' || settings.syncActions[payload] === data) return;
-    controller.setSettings({ ...settings, syncActions: { ...settings.syncActions, [payload]: data } });
+    if (!isSyncKind(payload) || typeof data !== 'boolean' || settings.syncActions[payload] === data)
+      return;
+    controller.setSettings({
+      ...settings,
+      syncActions: { ...settings.syncActions, [payload]: data },
+    });
     controller.actionSync.syncResponsive();
     controller.state();
     return controller.persistSettings();
@@ -72,7 +91,7 @@ function handleSettingsCommand(controller: WorkbenchController, action: string, 
   if (action === 'preset-add') {
     const created = parseCustomPreset(payload, settings.customPresets);
     controller.setSettings({ ...settings, customPresets: [...settings.customPresets, created] });
-    controller.persistSettings();
+    void controller.persistSettings();
     controller.state();
     return created.id;
   }
@@ -84,24 +103,35 @@ function handleSettingsCommand(controller: WorkbenchController, action: string, 
     controller.setSettings({
       ...settings,
       customPresets,
-      defaultDevices: remainingDevices.length ? remainingDevices : initialDevices.map(d => ({ ...d })),
+      defaultDevices: remainingDevices.length
+        ? remainingDevices
+        : initialDevices.map(d => ({ id: d.id, posture: d.posture })),
     });
-    controller.persistSettings();
+    void controller.persistSettings();
     controller.state();
     return;
   }
   if (action === 'defaults-update') {
-    if (!Array.isArray(payload) || !payload.length) throw new Error('기본 프레임은 최소 1개 이상 있어야 해요.');
-    controller.setSettings({ ...settings, defaultDevices: sanitizeDeviceChoices(payload, settings.customPresets) });
-    controller.persistSettings();
+    if (!Array.isArray(payload) || !payload.length)
+      throw new Error('기본 프레임은 최소 1개 이상 있어야 해요.');
+    controller.setSettings({
+      ...settings,
+      defaultDevices: sanitizeDeviceChoices(payload, settings.customPresets),
+    });
+    void controller.persistSettings();
     controller.state();
     return;
   }
   if (action === 'defaults-save-current') {
-    const current = selected.responsive.map(s => s.device).filter((d): d is DeviceChoice => Boolean(d));
+    const current = selected.responsive
+      .map(s => s.device)
+      .filter((d): d is DeviceChoice => Boolean(d));
     if (current.length) {
-      controller.setSettings({ ...settings, defaultDevices: sanitizeDeviceChoices(current, settings.customPresets) });
-      controller.persistSettings();
+      controller.setSettings({
+        ...settings,
+        defaultDevices: sanitizeDeviceChoices(current, settings.customPresets),
+      });
+      void controller.persistSettings();
       controller.state();
     }
     return;
@@ -125,7 +155,7 @@ function handleSettingsCommand(controller: WorkbenchController, action: string, 
     controller.actionSync.syncResponsive();
     controller.bounds();
     controller.syncAllFoldGuides(1);
-    controller.persistSettings();
+    void controller.persistSettings();
     controller.state();
     return;
   }
@@ -143,12 +173,24 @@ const settingsActions = new Set([
   'settings-reset',
 ]);
 
-const indexedActions = new Set(['profile', 'back', 'inspect', 'capture', 'device-remove', 'posture', 'rotate']);
+const indexedActions = new Set([
+  'profile',
+  'back',
+  'inspect',
+  'capture',
+  'device-remove',
+  'posture',
+  'rotate',
+]);
 
 export function createCommandHandler(controller: WorkbenchController) {
   return function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: unknown) {
     const ui = controller.getUi();
-    if (e.sender !== ui.webContents || e.senderFrame !== ui.webContents.mainFrame || !isTrustedShellURL(e.senderFrame?.url)) {
+    if (
+      e.sender !== ui.webContents ||
+      e.senderFrame !== ui.webContents.mainFrame ||
+      !isTrustedShellURL(e.senderFrame?.url)
+    ) {
       throw new Error('Untrusted request');
     }
     if (action === 'console-snapshot') return controller.frameConsole.snapshot();
@@ -176,7 +218,10 @@ export function createCommandHandler(controller: WorkbenchController) {
     }
     if (action === 'frame-scene') {
       if (controller.getMode() !== 'responsive') return;
-      const scene = parseFrameScene(payload, controller.getActive().map(p => p.id));
+      const scene = parseFrameScene(
+        payload,
+        controller.getActive().map(p => p.id),
+      );
       if (!scene) return;
       controller.setFrameScene(scene);
       controller.bounds();
@@ -233,10 +278,12 @@ export function createCommandHandler(controller: WorkbenchController) {
         active.push(pane);
         controller.mount(pane);
         const scope = controller.actionSync.getScope();
-        const currentLeaderURL = settings.syncActions.navigation && scope
-          ? active.find(p => p.id === scope.leader)?.view.webContents.getURL()
-          : undefined;
-        const linkedURL = scope && currentLeaderURL && followableActionURL(currentLeaderURL, scope.origin);
+        const currentLeaderURL =
+          settings.syncActions.navigation && scope
+            ? active.find(p => p.id === scope.leader)?.view.webContents.getURL()
+            : undefined;
+        const linkedURL =
+          scope && currentLeaderURL && followableActionURL(currentLeaderURL, scope.origin);
         if (linkedURL || url) void controller.load(pane, linkedURL || url);
       }
       controller.bounds();
@@ -252,8 +299,16 @@ export function createCommandHandler(controller: WorkbenchController) {
         controller.actionSync.handlePaneRemoved(pane.id);
         controller.bounds();
       }
-      if (action === 'posture' && mode === 'responsive' && pane.device && findDevice(pane.device.id, settings.customPresets)?.open) {
-        pane.device = { ...pane.device, posture: pane.device.posture === 'closed' ? 'open' : 'closed' };
+      if (
+        action === 'posture' &&
+        mode === 'responsive' &&
+        pane.device &&
+        findDevice(pane.device.id, settings.customPresets)?.open
+      ) {
+        pane.device = {
+          ...pane.device,
+          posture: pane.device.posture === 'closed' ? 'open' : 'closed',
+        };
         selected.responsive[payload].device = pane.device;
         controller.bounds();
         controller.syncPaneFoldGuide(pane);
@@ -262,7 +317,10 @@ export function createCommandHandler(controller: WorkbenchController) {
         const preset = findDevice(pane.device.id, settings.customPresets);
         if (preset?.mobile) {
           const screen = deviceScreen(preset, pane.device.posture, pane.device.orientation);
-          pane.device = { ...pane.device, orientation: screen.width > screen.height ? 'portrait' : 'landscape' };
+          pane.device = {
+            ...pane.device,
+            orientation: screen.width > screen.height ? 'portrait' : 'landscape',
+          };
           selected.responsive[payload].device = pane.device;
           controller.bounds();
           controller.syncPaneFoldGuide(pane);
@@ -280,8 +338,18 @@ export function createCommandHandler(controller: WorkbenchController) {
         return;
       }
       // 반응형 프레임은 하나의 프로필을 여러 크기로 보여줍니다.
-      if (action === 'profile' && mode === 'sessions' && profiles.includes(data as Profile) && data !== pane.profile) {
-        const selection = { id: pane.id, profile: data as Profile, device: pane.device, conditions: pane.conditions };
+      if (
+        action === 'profile' &&
+        mode === 'sessions' &&
+        profiles.includes(data as Profile) &&
+        data !== pane.profile
+      ) {
+        const selection = {
+          id: pane.id,
+          profile: data as Profile,
+          device: pane.device,
+          conditions: pane.conditions,
+        };
         selected[mode][payload] = selection;
         const current = pane.view.webContents.getURL();
         const replacement = controller.make(selection);

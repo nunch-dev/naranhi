@@ -1,6 +1,6 @@
-import { app, ipcMain } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { app, ipcMain } from 'electron';
 import appIconPath from '../assets/icon.png?asset';
 import { IPC_CHANNELS } from '../shared/ipc.ts';
 import type { startDemo } from '../verify/demo.ts';
@@ -26,9 +26,9 @@ app.on('before-quit', () => {
   demo?.close();
 });
 
-void app
-  .whenReady()
-  .then(async () => {
+void (async () => {
+  try {
+    await app.whenReady();
     await controller.initSettings();
     if (verify) {
       const { startDemo: launchDemo } = await import('../verify/demo.ts');
@@ -61,8 +61,8 @@ void app
         app.exit(1);
       }
     }
-  })
-  .catch(err => {
+  } catch (err) {
     console.error(err);
     app.exit(1);
-  });
+  }
+})();

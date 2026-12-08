@@ -8,7 +8,6 @@ import {
   paneActionSyncKind,
   parsePaneAction,
   parsePaneScroll,
-  recentlyReplayed,
   repeatsLeaderMutation,
   replayWindowMs,
   sameActionPage,
@@ -28,6 +27,25 @@ type ActionSyncDeps = {
   loadPane: (pane: Pane, target: string) => Promise<void>;
   onStateChange: () => void;
 };
+
+function frameNavigation(scope: ActionSync, pane: Pane, reference: Pane) {
+  if (pane === reference) return;
+  const contents = pane.contents;
+  const leader = reference.contents;
+  if (contents.isDestroyed() || contents.isCrashed() || leader.isDestroyed() || leader.isCrashed())
+    return;
+  return {
+    origin: scope.origin,
+    current: contents.getURL(),
+    reference: leader.getURL(),
+    loading: contents.isLoadingMainFrame() || leader.isLoadingMainFrame(),
+  };
+}
+
+function cancelFollow(scope: ActionSync) {
+  clearTimeout(scope.follow?.timer);
+  scope.follow = undefined;
+}
 
 export function createActionSyncController(deps: ActionSyncDeps) {
   let actionSync: ActionSync | undefined;
@@ -73,26 +91,12 @@ export function createActionSyncController(deps: ActionSyncDeps) {
     if (pane) return { scope, pane, page };
   }
 
-  function frameNavigation(scope: ActionSync, pane: Pane, reference: Pane) {
-    if (pane === reference) return;
-    const contents = pane.contents;
-    const leader = reference.contents;
-    if (contents.isDestroyed() || contents.isCrashed() || leader.isDestroyed() || leader.isCrashed()) return;
-    return {
-      origin: scope.origin,
-      current: contents.getURL(),
-      reference: leader.getURL(),
-      loading: contents.isLoadingMainFrame() || leader.isLoadingMainFrame(),
-    };
-  }
-
-  function cancelFollow(scope: ActionSync) {
-    clearTimeout(scope.follow?.timer);
-    scope.follow = undefined;
-  }
-
   function startActionFrom(scope: ActionSync, pane: Pane) {
-    if (scope.leader === pane.id || actionPage(pane.view.webContents.getURL())?.origin !== scope.origin) return;
+    if (
+      scope.leader === pane.id ||
+      actionPage(pane.view.webContents.getURL())?.origin !== scope.origin
+    )
+      return;
     scope.leader = pane.id;
     scope.leaderMutations.clear();
     cancelFollow(scope);
@@ -115,7 +119,8 @@ export function createActionSyncController(deps: ActionSyncDeps) {
     if (!sender || !event || !syncActions[paneActionSyncKind(event)]) return;
     const { scope, pane, page: sourcePage } = sender;
     startActionFrom(scope, pane);
-    const peers = deps.getReadyPanes()
+    const peers = deps
+      .getReadyPanes()
       .filter(p => p !== pane && sameActionPage(sourcePage, p.view.webContents.getURL()))
       .map(p => ({ pane: p, partition: partition(p.profile) }));
     const { recipients } = actionRecipients(event, partition(pane.profile), peers);
@@ -137,7 +142,12 @@ export function createActionSyncController(deps: ActionSyncDeps) {
     for (const p of deps.getReadyPanes()) {
       if (p !== sender.pane && sameActionPage(sender.page, p.view.webContents.getURL())) {
         sender.scope.navigationReplayAt.set(p.id, now);
-        p.view.webContents.send(IPC_CHANNELS.actionSyncApplyScroll, sender.scope.id, sender.page, scroll);
+        p.view.webContents.send(
+          IPC_CHANNELS.actionSyncApplyScroll,
+          sender.scope.id,
+          sender.page,
+          scroll,
+        );
       }
     }
   }
@@ -188,9 +198,16 @@ export function createActionSyncController(deps: ActionSyncDeps) {
 
   function repeatedFollowerMutation(details: Electron.OnBeforeRequestListenerDetails) {
     const scope = actionSync;
-    const key = scope && details.resourceType === 'xhr' ? mutationKey(details.method, details.url) : undefined;
+    const key =
+      scope && details.resourceType === 'xhr'
+        ? mutationKey(details.method, details.url)
+        : undefined;
     const active = deps.getActive();
-    const pane = key && active.find(p => !p.view.webContents.isDestroyed() && p.view.webContents.id === details.webContentsId);
+    const pane =
+      key &&
+      active.find(
+        p => !p.view.webContents.isDestroyed() && p.view.webContents.id === details.webContentsId,
+      );
     if (!scope || !key || !pane) return false;
     const now = Date.now();
     if (pane.id === scope.leader) {

@@ -8,14 +8,19 @@ export type ScalePreset = 'compact' | 'standard' | 'large';
 export type GridCompaction = 'vertical' | 'free';
 
 export const syncKinds = ['scroll', 'click', 'input', 'navigation'] as const;
-export type SyncKind = typeof syncKinds[number];
+export type SyncKind = (typeof syncKinds)[number];
 export type SyncActions = Readonly<Record<SyncKind, boolean>>;
 
 export function isSyncKind(value: unknown): value is SyncKind {
   return syncKinds.some(kind => kind === value);
 }
 
-const defaultSyncActions: SyncActions = { scroll: true, click: true, input: true, navigation: true };
+const defaultSyncActions: SyncActions = {
+  scroll: true,
+  click: true,
+  input: true,
+  navigation: true,
+};
 
 export type AppSettings = {
   theme: ThemePreference;
@@ -42,7 +47,7 @@ export function defaultSettings(): AppSettings {
     syncActions: { ...defaultSyncActions },
     defaultMode: 'responsive',
     defaultUrl: '',
-    defaultDevices: initialDevices.map(d => ({ ...d })),
+    defaultDevices: initialDevices.map(d => ({ id: d.id, posture: d.posture })),
     customPresets: [],
   };
 }
@@ -59,7 +64,11 @@ function validDpr(value: unknown): number | undefined {
 }
 
 function slugifyPresetId(name: string, used: Set<string>): string {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'device';
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'device';
   let candidate = 'custom-' + base;
   let n = 2;
   while (used.has(candidate)) {
@@ -83,8 +92,10 @@ export function parseCustomPreset(raw: unknown, existing: readonly Device[]): De
   if (!dpr) throw new Error('배율(DPR)은 1~4 사이 숫자로 입력해 주세요.');
   const mobile = input.mobile !== false;
 
-  const hasOpenW = input.openWidth !== undefined && input.openWidth !== null && input.openWidth !== '';
-  const hasOpenH = input.openHeight !== undefined && input.openHeight !== null && input.openHeight !== '';
+  const hasOpenW =
+    input.openWidth !== undefined && input.openWidth !== null && input.openWidth !== '';
+  const hasOpenH =
+    input.openHeight !== undefined && input.openHeight !== null && input.openHeight !== '';
   let open: Device['open'];
   if (hasOpenW || hasOpenH) {
     const openWidth = validDimension(input.openWidth, 200, 3840);
@@ -115,15 +126,24 @@ function sanitizeCustomPresets(raw: unknown): Device[] {
     if (result.length >= maxCustomPresets || !entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
     const name = typeof item.name === 'string' ? item.name.trim() : '';
-    const closed = item.closed && typeof item.closed === 'object' ? (item.closed as Record<string, unknown>) : undefined;
+    const closed =
+      item.closed && typeof item.closed === 'object'
+        ? (item.closed as Record<string, unknown>)
+        : undefined;
     const width = validDimension(closed?.width, 200, 3840);
     const height = validDimension(closed?.height, 200, 2400);
     const dpr = validDpr(closed?.dpr);
     if (!name || name.length > 48 || !width || !height || !dpr) continue;
     const rawId = typeof item.id === 'string' ? item.id.trim() : '';
-    const id = rawId && rawId.startsWith('custom-') && !used.has(rawId) ? rawId : slugifyPresetId(name, used);
+    const id =
+      rawId && rawId.startsWith('custom-') && !used.has(rawId)
+        ? rawId
+        : slugifyPresetId(name, used);
     used.add(id);
-    const openRaw = item.open && typeof item.open === 'object' ? (item.open as Record<string, unknown>) : undefined;
+    const openRaw =
+      item.open && typeof item.open === 'object'
+        ? (item.open as Record<string, unknown>)
+        : undefined;
     const ow = validDimension(openRaw?.width, 200, 3840);
     const oh = validDimension(openRaw?.height, 200, 2400);
     result.push({
@@ -140,8 +160,8 @@ function sanitizeCustomPresets(raw: unknown): Device[] {
 
 // 구버전 일반 ID는 저장된 기기 선택 값을 정리할 때만 허용합니다.
 const legacyDeviceIds: ReadonlyMap<string, string> = new Map([
-  ['small', 'galaxy-a35'],          // 정확한 뷰포트 일치.
-  ['medium', 'ipad-mini'],          // 768 × 1024에 가장 가까운 태블릿.
+  ['small', 'galaxy-a35'], // 정확한 뷰포트 일치.
+  ['medium', 'ipad-mini'], // 768 × 1024에 가장 가까운 태블릿.
   ['large', 'macbook-air-m1'],
   ['laptop', 'macbook-air-m1'],
   ['wide', 'macbook-air-m1'],
@@ -149,7 +169,10 @@ const legacyDeviceIds: ReadonlyMap<string, string> = new Map([
   ['android-large', 'pixel-9'],
 ]);
 
-export function sanitizeDeviceChoices(raw: unknown, customPresets: readonly Device[]): DeviceChoice[] {
+export function sanitizeDeviceChoices(
+  raw: unknown,
+  customPresets: readonly Device[],
+): DeviceChoice[] {
   if (!Array.isArray(raw)) return initialDevices.map(d => ({ ...d }));
   const choices: DeviceChoice[] = [];
   for (const entry of raw) {
@@ -163,9 +186,11 @@ export function sanitizeDeviceChoices(raw: unknown, customPresets: readonly Devi
       preset.mobile && (item.orientation === 'portrait' || item.orientation === 'landscape')
         ? item.orientation
         : undefined;
-    choices.push(orientation ? { id: preset.id, posture, orientation } : { id: preset.id, posture });
+    choices.push(
+      orientation ? { id: preset.id, posture, orientation } : { id: preset.id, posture },
+    );
   }
-  return choices.length ? choices : initialDevices.map(d => ({ ...d }));
+  return choices.length ? choices : initialDevices.map(d => ({ id: d.id, posture: d.posture }));
 }
 
 export function sanitizeSettings(raw: unknown): AppSettings {
@@ -175,30 +200,49 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   const sync = input.syncActions;
   const legacyDisabled = input.actionSyncEnabled === false;
   const syncValue = (key: SyncKind) => {
-    const value = sync && typeof sync === 'object' && !Array.isArray(sync) && Object.hasOwn(sync, key)
-      ? (sync as Record<string, unknown>)[key] : undefined;
+    const value =
+      sync && typeof sync === 'object' && !Array.isArray(sync) && Object.hasOwn(sync, key)
+        ? (sync as Record<string, unknown>)[key]
+        : undefined;
     return typeof value === 'boolean' ? value : !legacyDisabled && defaults.syncActions[key];
   };
   const customPresets = sanitizeCustomPresets(input.customPresets);
   let defaultUrl = '';
   if (typeof input.defaultUrl === 'string' && input.defaultUrl.trim()) {
-    try { defaultUrl = webURL(input.defaultUrl); } catch { defaultUrl = ''; }
+    try {
+      defaultUrl = webURL(input.defaultUrl);
+    } catch {
+      defaultUrl = '';
+    }
   }
   return {
-    theme: input.theme === 'light' || input.theme === 'dark' || input.theme === 'system' ? input.theme : defaults.theme,
+    theme:
+      input.theme === 'light' || input.theme === 'dark' || input.theme === 'system'
+        ? input.theme
+        : defaults.theme,
     showGrid: typeof input.showGrid === 'boolean' ? input.showGrid : defaults.showGrid,
-    showFoldGuides: typeof input.showFoldGuides === 'boolean' ? input.showFoldGuides : defaults.showFoldGuides,
-    scalePreset: input.scalePreset === 'compact' || input.scalePreset === 'standard' || input.scalePreset === 'large'
-      ? input.scalePreset
-      : defaults.scalePreset,
-    gridCompaction: input.gridCompaction === 'vertical' || input.gridCompaction === 'free'
-      ? input.gridCompaction
-      : defaults.gridCompaction,
+    showFoldGuides:
+      typeof input.showFoldGuides === 'boolean' ? input.showFoldGuides : defaults.showFoldGuides,
+    scalePreset:
+      input.scalePreset === 'compact' ||
+      input.scalePreset === 'standard' ||
+      input.scalePreset === 'large'
+        ? input.scalePreset
+        : defaults.scalePreset,
+    gridCompaction:
+      input.gridCompaction === 'vertical' || input.gridCompaction === 'free'
+        ? input.gridCompaction
+        : defaults.gridCompaction,
     syncActions: {
-      scroll: syncValue('scroll'), click: syncValue('click'),
-      input: syncValue('input'), navigation: syncValue('navigation'),
+      scroll: syncValue('scroll'),
+      click: syncValue('click'),
+      input: syncValue('input'),
+      navigation: syncValue('navigation'),
     },
-    defaultMode: input.defaultMode === 'sessions' || input.defaultMode === 'responsive' ? input.defaultMode : defaults.defaultMode,
+    defaultMode:
+      input.defaultMode === 'sessions' || input.defaultMode === 'responsive'
+        ? input.defaultMode
+        : defaults.defaultMode,
     defaultUrl,
     defaultDevices: sanitizeDeviceChoices(input.defaultDevices, customPresets),
     customPresets,

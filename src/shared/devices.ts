@@ -23,8 +23,15 @@ export type Device = Readonly<{
 }>;
 export type DeviceChoice = Readonly<{ id: string; posture: Posture; orientation?: Orientation }>;
 const screen = (width: number, height: number, dpr: number): Screen => ({ width, height, dpr });
-const plain = (id: string, name: string, group: string, width: number, height: number, dpr: number, mobile = true): Device =>
-  ({ id, name, group, mobile, closed: screen(width, height, dpr) });
+const plain = (
+  id: string,
+  name: string,
+  group: string,
+  width: number,
+  height: number,
+  dpr: number,
+  mobile = true,
+): Device => ({ id, name, group, mobile, closed: screen(width, height, dpr) });
 const fold = (
   id: string,
   name: string,
@@ -33,9 +40,16 @@ const fold = (
   iw: number,
   ih: number,
   dpr = 2.5,
-  foldGuide: FoldGuide = { axis: 'vertical', positions: [0.5] }
-): Device =>
-  ({ id, name, group: '폴더블', mobile: true, closed: screen(w, h, dpr), open: screen(iw, ih, dpr), fold: foldGuide });
+  foldGuide: FoldGuide = { axis: 'vertical', positions: [0.5] },
+): Device => ({
+  id,
+  name,
+  group: '폴더블',
+  mobile: true,
+  closed: screen(w, h, dpr),
+  open: screen(iw, ih, dpr),
+  fold: foldGuide,
+});
 const on = (platform: Platform, device: Device): Device => ({ ...device, platform });
 
 export const devicePresets: readonly Device[] = [
@@ -73,14 +87,31 @@ export const devicePresets: readonly Device[] = [
   fold('z-fold7', 'Galaxy Z Fold7', 432, 1008, 787, 874),
   fold('z-fold8', 'Galaxy Z Fold8', 499, 789, 979, 739),
   fold('z-fold8-ultra', 'Galaxy Z Fold8 Ultra', 432, 1008, 902, 1002),
-  fold('z-trifold', 'Galaxy Z TriFold', 432, 1008, 864, 634, 2.5, { axis: 'vertical', positions: [1 / 3, 2 / 3] }),
-  fold('z-flip6', 'Galaxy Z Flip6', 360, 374, 412, 960, 2.625, { axis: 'horizontal', positions: [0.5] }),
-  fold('z-flip7', 'Galaxy Z Flip7', 380, 410, 412, 960, 2.625, { axis: 'horizontal', positions: [0.5] }),
+  fold('z-trifold', 'Galaxy Z TriFold', 432, 1008, 864, 634, 2.5, {
+    axis: 'vertical',
+    positions: [1 / 3, 2 / 3],
+  }),
+  fold('z-flip6', 'Galaxy Z Flip6', 360, 374, 412, 960, 2.625, {
+    axis: 'horizontal',
+    positions: [0.5],
+  }),
+  fold('z-flip7', 'Galaxy Z Flip7', 380, 410, 412, 960, 2.625, {
+    axis: 'horizontal',
+    positions: [0.5],
+  }),
   on('ios', fold('iphone-duo', 'iPhone Duo', 466, 678, 890, 626, 3)),
-  fold('surface-duo', 'Surface Duo', 540, 720, 1114, 720, 2.5, { axis: 'vertical', positions: [0.5], hingeWidth: 34 }),
+  fold('surface-duo', 'Surface Duo', 540, 720, 1114, 720, 2.5, {
+    axis: 'vertical',
+    positions: [0.5],
+    hingeWidth: 34,
+  }),
 ];
-export const initialDevices: readonly DeviceChoice[] =
-  ['galaxy-s25', 'iphone-17', 'ipad-11', 'macbook-air-m1'].map(id => ({ id, posture: 'closed' }));
+export const initialDevices: readonly DeviceChoice[] = [
+  'galaxy-s25',
+  'iphone-17',
+  'ipad-11',
+  'macbook-air-m1',
+].map(id => ({ id, posture: 'closed' }));
 
 const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['갤럭시', ['galaxy']],
@@ -100,7 +131,11 @@ const presetAliases: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['안드로이드', ['android', 'galaxy', 'pixel']],
 ];
 
-export function filterDevicePresets(presets: readonly Device[], query: string, group = 'all'): Device[] {
+export function filterDevicePresets(
+  presets: readonly Device[],
+  query: string,
+  group = 'all',
+): Device[] {
   const scoped = group === 'all' ? presets : presets.filter(p => p.group === group);
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!tokens.length) return [...scoped];
@@ -113,7 +148,10 @@ export function filterDevicePresets(presets: readonly Device[], query: string, g
       `${preset.closed.width}×${preset.closed.height}`,
     ];
     if (preset.open) {
-      parts.push(`${preset.open.width}x${preset.open.height}`, `${preset.open.width}×${preset.open.height}`);
+      parts.push(
+        `${preset.open.width}x${preset.open.height}`,
+        `${preset.open.width}×${preset.open.height}`,
+      );
     }
     const searchable = parts.join(' ').toLowerCase();
     return tokens.every(token => {
@@ -136,10 +174,15 @@ export function findDevice(id: unknown, extra: readonly Device[] = []): Device |
   return devicePresets.find(preset => preset.id === id) ?? extra.find(preset => preset.id === id);
 }
 export function deviceScreen(preset: Device, posture: Posture, orientation?: Orientation): Screen {
-  const screen = (posture === 'open' && preset.open) || preset.closed;
-  if (!preset.mobile || !orientation || screen.width === screen.height ||
-      (orientation === 'landscape') === (screen.width > screen.height)) return screen;
-  return { ...screen, width: screen.height, height: screen.width };
+  const dimensions = (posture === 'open' && preset.open) || preset.closed;
+  if (
+    !preset.mobile ||
+    !orientation ||
+    dimensions.width === dimensions.height ||
+    (orientation === 'landscape') === dimensions.width > dimensions.height
+  )
+    return dimensions;
+  return { ...dimensions, width: dimensions.height, height: dimensions.width };
 }
 export type BrowserIdentity = Readonly<{
   userAgent: string;
@@ -151,52 +194,93 @@ export type BrowserIdentity = Readonly<{
 export function deviceIdentity(preset: Device, chromeVersion: string): BrowserIdentity {
   // Android 태블릿은 "Mobile"을 제외하며, 폴더블은 펼친 상태에서도 휴대폰 UA를 유지합니다.
   const phone = Math.min(preset.closed.width, preset.closed.height) < 600;
-  return platformIdentity(preset.platform ?? (preset.mobile ? 'android' : 'macos'), phone, chromeVersion);
+  return platformIdentity(
+    preset.platform ?? (preset.mobile ? 'android' : 'macos'),
+    phone,
+    chromeVersion,
+  );
 }
-export function platformIdentity(platform: Platform, phone: boolean, chromeVersion: string): BrowserIdentity {
+export function platformIdentity(
+  platform: Platform,
+  phone: boolean,
+  chromeVersion: string,
+): BrowserIdentity {
   const chrome = `Chrome/${chromeVersion.split('.')[0]}.0.0.0`;
-  if (platform === 'ios') return {
-    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
-    hints: null,
-  };
-  if (platform === 'ipados') return {
-    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
-    hints: null,
-  };
-  if (platform === 'macos') return {
-    userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} Safari/537.36`,
-    hints: { mobile: false, platform: 'macOS' },
-  };
+  if (platform === 'ios')
+    return {
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+      hints: null,
+    };
+  if (platform === 'ipados')
+    return {
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+      hints: null,
+    };
+  if (platform === 'macos')
+    return {
+      userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} Safari/537.36`,
+      hints: { mobile: false, platform: 'macOS' },
+    };
   return {
     userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome} ${phone ? 'Mobile ' : ''}Safari/537.36`,
     hints: { mobile: phone, platform: 'Android' },
   };
 }
 // 사용자 지정 UA 편집기의 빠른 선택 목록으로, 기본 브라우저 정체성당 하나씩 제공합니다.
-export function commonUserAgents(chromeVersion: string): { id: string; label: string; userAgent: string }[] {
-  return ([
-    ['iphone', 'iPhone Safari', 'ios', true],
-    ['ipad', 'iPad Safari', 'ipados', false],
-    ['android-phone', 'Android 휴대폰 Chrome', 'android', true],
-    ['android-tablet', 'Android 태블릿 Chrome', 'android', false],
-    ['mac', 'Mac Chrome', 'macos', false],
-  ] as const).map(([id, label, platform, phone]) => ({ id, label, userAgent: platformIdentity(platform, phone, chromeVersion).userAgent }));
+export function commonUserAgents(
+  chromeVersion: string,
+): { id: string; label: string; userAgent: string }[] {
+  return (
+    [
+      ['iphone', 'iPhone Safari', 'ios', true],
+      ['ipad', 'iPad Safari', 'ipados', false],
+      ['android-phone', 'Android 휴대폰 Chrome', 'android', true],
+      ['android-tablet', 'Android 태블릿 Chrome', 'android', false],
+      ['mac', 'Mac Chrome', 'macos', false],
+    ] as const
+  ).map(([id, label, platform, phone]) => ({
+    id,
+    label,
+    userAgent: platformIdentity(platform, phone, chromeVersion).userAgent,
+  }));
 }
-export function deviceChoices(id: unknown, pair: boolean, extra: readonly Device[] = []): DeviceChoice[] {
+export function deviceChoices(
+  id: unknown,
+  pair: boolean,
+  extra: readonly Device[] = [],
+): DeviceChoice[] {
   const device = findDevice(id, extra);
   if (!device || (pair && !device.open)) return [];
-  return pair ? [{ id: device.id, posture: 'closed' }, { id: device.id, posture: 'open' }] : [{ id: device.id, posture: 'closed' }];
+  return pair
+    ? [
+        { id: device.id, posture: 'closed' },
+        { id: device.id, posture: 'open' },
+      ]
+    : [{ id: device.id, posture: 'closed' }];
 }
 
-export function deviceFoldGuide(preset: Device, posture: Posture, orientation?: Orientation): FoldGuide | undefined {
+export function deviceFoldGuide(
+  preset: Device,
+  posture: Posture,
+  orientation?: Orientation,
+): FoldGuide | undefined {
   if (posture !== 'open' || !preset.open) return undefined;
   const base: FoldGuide = preset.fold ?? {
-    axis: preset.open.height / preset.closed.height > preset.open.width / preset.closed.width ? 'horizontal' : 'vertical',
+    axis:
+      preset.open.height / preset.closed.height > preset.open.width / preset.closed.width
+        ? 'horizontal'
+        : 'vertical',
     positions: [0.5],
   };
   const effective = deviceScreen(preset, 'open', orientation);
   const rotated = effective.width !== preset.open.width || effective.height !== preset.open.height;
-  const axis: FoldAxis = rotated ? (base.axis === 'vertical' ? 'horizontal' : 'vertical') : base.axis;
+  const axis: FoldAxis = rotated
+    ? base.axis === 'vertical'
+      ? 'horizontal'
+      : 'vertical'
+    : base.axis;
   return {
     axis,
     positions: base.positions,

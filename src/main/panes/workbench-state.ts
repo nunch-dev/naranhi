@@ -1,7 +1,8 @@
-import { app, BaseWindow, Menu, nativeImage, nativeTheme, WebContentsView, View } from 'electron';
-import type { WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { app, BaseWindow, Menu, nativeImage, nativeTheme, WebContentsView, View } from 'electron';
+import type { WebContents } from 'electron';
+import { compareNavigation, followableActionURL, recentlyReplayed } from '../../shared/actions.ts';
 import {
   allDevicePresets,
   deviceFoldGuide,
@@ -9,7 +10,6 @@ import {
   findDevice,
   initialDevices,
 } from '../../shared/devices.ts';
-import { compareNavigation, followableActionURL, recentlyReplayed } from '../../shared/actions.ts';
 import { IPC_CHANNELS } from '../../shared/ipc.ts';
 import { layout, paneGrid, safeNavigation } from '../../shared/model.ts';
 import type { Mode } from '../../shared/model.ts';
@@ -29,11 +29,31 @@ import { frameSceneArea, nativeFrameBounds } from './frame-scene.ts';
 import type { FrameScene } from './frame-scene.ts';
 import { createSessionManager } from './session.ts';
 
-const hardened = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
+const hardened = {
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  webSecurity: true,
+};
 const preload = fileURLToPath(new URL('../preload/shell.cjs', import.meta.url));
 const actionPreload = fileURLToPath(new URL('../preload/guest-actions.cjs', import.meta.url));
 
-export function createWorkbenchController({ appIconPath, verify }: { appIconPath: string; verify: boolean }) {
+async function load(pane: Pane, target: string) {
+  pane.rendererNavigation = false;
+  try {
+    await pane.view.webContents.loadURL(target);
+  } catch {
+    /* did-fail-load 이벤트가 메인 프레임 오류를 보고합니다. */
+  }
+}
+
+export function createWorkbenchController({
+  appIconPath,
+  verify,
+}: {
+  appIconPath: string;
+  verify: boolean;
+}) {
   let win: BaseWindow;
   let ui: WebContentsView;
   let overlayOpen = false;
@@ -46,7 +66,10 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
   let settingsWrites = Promise.resolve();
 
   const selected: Record<Mode, Selection[]> = {
-    sessions: [{ id: randomUUID(), profile: 'a' }, { id: randomUUID(), profile: 'b' }],
+    sessions: [
+      { id: randomUUID(), profile: 'a' },
+      { id: randomUUID(), profile: 'b' },
+    ],
     responsive: initialDevices.map(device => ({ id: randomUUID(), profile: 'shared', device })),
   };
 
@@ -63,15 +86,6 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
 
   function readyWebPanes() {
     return active.filter(p => p.ready && !p.contents.isDestroyed() && !p.contents.isCrashed());
-  }
-
-  async function load(pane: Pane, target: string) {
-    pane.rendererNavigation = false;
-    try {
-      await pane.view.webContents.loadURL(target);
-    } catch {
-      /* did-fail-load 이벤트가 메인 프레임 오류를 보고합니다. */
-    }
   }
 
   const actionSync = createActionSyncController({
@@ -108,13 +122,20 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
   function state() {
     if (!win || win.isDestroyed() || !ui?.webContents) return;
     const scope = actionSync.getScope();
-    const reference = settings.syncActions.navigation && scope ? active.find(p => p.id === scope.leader) : undefined;
+    const reference =
+      settings.syncActions.navigation && scope
+        ? active.find(p => p.id === scope.leader)
+        : undefined;
     ui.webContents.send(IPC_CHANNELS.state, {
       mode,
       url,
       settings,
       actionEnabled: Boolean(scope && Object.values(settings.syncActions).some(Boolean)),
-      actionAddress: scope && reference && !reference.contents.isDestroyed() && followableActionURL(reference.contents.getURL(), scope.origin),
+      actionAddress:
+        scope &&
+        reference &&
+        !reference.contents.isDestroyed() &&
+        followableActionURL(reference.contents.getURL(), scope.origin),
       chromium: process.versions.chrome,
       presets: allDevicePresets(settings.customPresets).map(p => ({
         id: p.id,
@@ -127,27 +148,41 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       })),
       items: active.map(p => {
         const preset = findDevice(p.device?.id, settings.customPresets);
-        const screen = preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
-        const foldGuide = settings.showFoldGuides && preset && p.device
-          ? deviceFoldGuide(preset, p.device.posture, p.device.orientation)
-          : undefined;
+        const screen =
+          preset && p.device && deviceScreen(preset, p.device.posture, p.device.orientation);
+        const foldGuide =
+          settings.showFoldGuides && preset && p.device
+            ? deviceFoldGuide(preset, p.device.posture, p.device.orientation)
+            : undefined;
         const navigation = scope && reference && actionSync.frameNavigation(scope, p, reference);
         return {
           id: p.id,
           profile: p.profile,
           navigation: p === reference ? 'reference' : navigation && compareNavigation(navigation),
-          status: p.error || (p.contents.isDestroyed() ? '화면이 종료됐어요.' : p.contents.isLoading() ? '불러오는 중' : (url ? '준비됨' : '주소 대기')),
+          status:
+            p.error ||
+            (p.contents.isDestroyed()
+              ? '화면이 종료됐어요.'
+              : p.contents.isLoading()
+                ? '불러오는 중'
+                : url
+                  ? '준비됨'
+                  : '주소 대기'),
           ...p.conditions,
           userAgent: p.contents.isDestroyed() ? '' : p.contents.getUserAgent(),
-          defaultUserAgent: sessionManager.presetIdentity(p)?.userAgent ?? (p.contents.isDestroyed() ? '' : p.contents.session.getUserAgent()),
-          preset: preset && p.device && screen && {
-            name: preset.name,
-            mobile: preset.mobile,
-            foldable: !!preset.open,
-            posture: p.device.posture,
-            screen,
-            foldGuide,
-          },
+          defaultUserAgent:
+            sessionManager.presetIdentity(p)?.userAgent ??
+            (p.contents.isDestroyed() ? '' : p.contents.session.getUserAgent()),
+          preset: preset &&
+            p.device &&
+            screen && {
+              name: preset.name,
+              mobile: preset.mobile,
+              foldable: !!preset.open,
+              posture: p.device.posture,
+              screen,
+              foldGuide,
+            },
         };
       }),
     });
@@ -162,7 +197,8 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     if (win.isDestroyed()) return;
     const { width, height } = win.getContentBounds();
     ui.setBounds({ x: 0, y: 0, width, height });
-    const workHeight = height - (consoleDockOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight);
+    const workHeight =
+      height - (consoleDockOpen ? paneGrid.consoleDockHeight : paneGrid.consoleBarHeight);
     if (overlayOpen) {
       active.forEach(p => {
         if (p.capturing) return;
@@ -220,11 +256,25 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     const conditions = (selection.conditions ??= { pageScheme: 'auto' });
     const clip = new View();
     const view = new WebContentsView({
-      webPreferences: { ...hardened, session: sessionManager.getSession(profile), preload: actionPreload },
+      webPreferences: {
+        ...hardened,
+        session: sessionManager.getSession(profile),
+        preload: actionPreload,
+      },
     });
     clip.addChildView(view);
     const contents = view.webContents;
-    const pane: Pane = { id, clip, view, contents, profile, device, conditions, error: '', ready: false };
+    const pane: Pane = {
+      id,
+      clip,
+      view,
+      contents,
+      profile,
+      device,
+      conditions,
+      error: '',
+      ready: false,
+    };
     // 서버 측 UA 스니핑이 Electron이 아닌 기기 정보를 보도록 첫 로드 전에 설정합니다.
     sessionManager.applyIdentity(pane);
     const contentsId = contents.id;
@@ -235,23 +285,35 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       const preset = findDevice(pane.device?.id, settings.customPresets);
       const label = consolePaneLabel(mode, index, {
         profile: pane.profile,
-        preset: preset && { name: preset.name, foldable: Boolean(preset.open), posture: pane.device?.posture },
+        preset: preset && {
+          name: preset.name,
+          foldable: Boolean(preset.open),
+          posture: pane.device?.posture,
+        },
       });
       frameConsole.record(contents, { paneId: pane.id, label, level, message });
     });
     contents.once('destroyed', () => frameConsole.purge(contents));
     contents.on('context-menu', (_event, { x, y }) => {
       if (!active.includes(pane) || overlayOpen || win.isDestroyed()) return;
-      Menu.buildFromTemplate([{
-        label: '요소 검사',
-        click: () => {
-          if (!overlayOpen) openFrameTools(pane, { x, y });
+      Menu.buildFromTemplate([
+        {
+          label: '요소 검사',
+          click: () => {
+            if (!overlayOpen) openFrameTools(pane, { x, y });
+          },
         },
-      }]).popup({ window: win });
+      ]).popup({ window: win });
     });
     view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     view.webContents.on('before-input-event', (event, input) => {
-      if (input.type === 'keyDown' && input.key === ',' && (process.platform === 'darwin' ? input.meta : input.control) && !input.alt && !input.shift) {
+      if (
+        input.type === 'keyDown' &&
+        input.key === ',' &&
+        (process.platform === 'darwin' ? input.meta : input.control) &&
+        !input.alt &&
+        !input.shift
+      ) {
         event.preventDefault();
         openOptionsInUI();
       }
@@ -260,9 +322,11 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       const scope = active.includes(pane) ? actionSync.getScope() : undefined;
       // 페이지 이동 동기화가 꺼져 있을 때는 재현으로 인한 부수 효과만 억제하고
       // 프레임 자체의 이동은 막지 않습니다. 신뢰할 수 있는 로컬 상호작용은 재현 표시를 해제합니다.
-      const blocked = scope && (settings.syncActions.navigation
-        ? scope.leader !== pane.id
-        : recentlyReplayed(scope.navigationReplayAt.get(pane.id), Date.now()));
+      const blocked =
+        scope &&
+        (settings.syncActions.navigation
+          ? scope.leader !== pane.id
+          : recentlyReplayed(scope.navigationReplayAt.get(pane.id), Date.now()));
       if (!safeNavigation(event.url) || blocked) event.preventDefault();
       else pane.rendererNavigation = Boolean(scope && settings.syncActions.navigation);
     });
@@ -284,7 +348,10 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       const followed = pane.rendererNavigation;
       pane.rendererNavigation = false;
       actionSync.configureActionSync(pane);
-      if (scope.leader === pane.id && (followed || !recentlyReplayed(scope.navigationReplayAt.get(pane.id), Date.now()))) {
+      if (
+        scope.leader === pane.id &&
+        (followed || !recentlyReplayed(scope.navigationReplayAt.get(pane.id), Date.now()))
+      ) {
         actionSync.queueFollow(scope, false);
       }
       state();
@@ -305,14 +372,24 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
       pane.ready = true;
       if (active.includes(pane)) {
         actionSync.configureActionSync(pane);
-        syncFoldGuide(pane, { mode, settings, scale: paneFoldScale(pane, frameScene, settings.customPresets), force: true });
+        syncFoldGuide(pane, {
+          mode,
+          settings,
+          scale: paneFoldScale(pane, frameScene, settings.customPresets),
+          force: true,
+        });
         bounds();
         state();
       }
     });
     view.webContents.on('did-finish-load', () => {
       if (active.includes(pane)) {
-        syncFoldGuide(pane, { mode, settings, scale: paneFoldScale(pane, frameScene, settings.customPresets), force: true });
+        syncFoldGuide(pane, {
+          mode,
+          settings,
+          scale: paneFoldScale(pane, frameScene, settings.customPresets),
+          force: true,
+        });
       }
     });
     view.webContents.on('render-process-gone', () => {
@@ -433,7 +510,9 @@ export function createWorkbenchController({ appIconPath, verify }: { appIconPath
     url = settings.defaultUrl;
   }
 
-  function desktopHarness(demo: Awaited<ReturnType<typeof startDemo>> | undefined): DesktopHarness<Pane> {
+  function desktopHarness(
+    demo: Awaited<ReturnType<typeof startDemo>> | undefined,
+  ): DesktopHarness<Pane> {
     if (!demo) throw new Error('Demo missing');
     return {
       window: win,

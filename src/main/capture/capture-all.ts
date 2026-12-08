@@ -1,6 +1,6 @@
+import { writeFile } from 'node:fs/promises';
 import { BrowserWindow, dialog, nativeImage } from 'electron';
 import type { BaseWindow, NativeImage } from 'electron';
-import { writeFile } from 'node:fs/promises';
 import { deviceScreen, findDevice } from '../../shared/devices.ts';
 import { responsiveMetrics } from '../../shared/model.ts';
 import type { Mode } from '../../shared/model.ts';
@@ -19,9 +19,18 @@ type Capture = {
   readonly image: NativeImage;
 };
 
-function paintSheet(width: number, height: number, frames: readonly {
-  x: number; y: number; width: number; height: number; label: string; source: string;
-}[]) {
+function paintSheet(
+  width: number,
+  height: number,
+  frames: readonly {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    label: string;
+    source: string;
+  }[],
+) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -49,7 +58,8 @@ function paintSheet(width: number, height: number, frames: readonly {
 export async function composeResponsiveCapture(captures: readonly Capture[]): Promise<Buffer> {
   if (!captures.length) throw new CaptureAllError('캡처할 화면이 없어요.');
   const gap = 24;
-  let width = gap, height = 0;
+  let width = gap,
+    height = 0;
   const frames = captures.map(({ image, ...frame }) => {
     const position = { ...frame, x: width, y: gap, image };
     width += frame.width + gap;
@@ -67,7 +77,14 @@ export async function composeResponsiveCapture(captures: readonly Capture[]): Pr
   });
   try {
     await compositor.loadURL('about:blank');
-    const input = frames.map(({ image, ...frame }) => ({ ...frame, source: image.toDataURL() }));
+    const input = frames.map(frame => ({
+      label: frame.label,
+      width: frame.width,
+      height: frame.height,
+      x: frame.x,
+      y: frame.y,
+      source: frame.image.toDataURL(),
+    }));
     const result: unknown = await compositor.webContents.executeJavaScript(
       `(${paintSheet.toString()})(${width}, ${height}, ${JSON.stringify(input)})`,
     );
@@ -132,19 +149,24 @@ export function createCaptureAllRunner(deps: CaptureAllDeps) {
           !contents.isDestroyed() &&
           !contents.isCrashed() &&
           !contents.isLoadingMainFrame();
-        if (!available()) throw new CaptureAllError(`${label}: 캡처하려면 화면이 준비되어 있어야 해요.`);
+        if (!available())
+          throw new CaptureAllError(`${label}: 캡처하려면 화면이 준비되어 있어야 해요.`);
         const frame = contents.mainFrame;
         const debug = contents.debugger;
         let resized = false;
         pane.capturing = true;
         try {
           await pane.emulationTask;
-          if (!available()) throw new CaptureAllError('캡처하는 동안 프레임이 변경됐어요. 다시 시도해 주세요.');
+          if (!available())
+            throw new CaptureAllError('캡처하는 동안 프레임이 변경됐어요. 다시 시도해 주세요.');
           if (!debug.isAttached()) debug.attach('1.3');
           // 미리보기 영역은 잘리거나 축소되어 있거나, 한 번도 표시되지 않은 프레임의 경우 0×0일 수 있습니다.
           // CDP는 화면에 드러내지 않고도 실제 페이지를 그립니다.
           resized = true;
-          await debug.sendCommand('Emulation.setDeviceMetricsOverride', { ...metrics.params, dontSetVisibleSize: false });
+          await debug.sendCommand('Emulation.setDeviceMetricsOverride', {
+            ...metrics.params,
+            dontSetVisibleSize: false,
+          });
           const { data } = await debug.sendCommand('Page.captureScreenshot', {
             format: 'png',
             fromSurface: true,
@@ -177,13 +199,20 @@ export function createCaptureAllRunner(deps: CaptureAllDeps) {
             }
           } finally {
             pane.capturing = false;
-            if (deps.getActive().includes(pane) && deps.getMode() === 'responsive' && !owner.isDestroyed()) {
+            if (
+              deps.getActive().includes(pane) &&
+              deps.getMode() === 'responsive' &&
+              !owner.isDestroyed()
+            ) {
               deps.updateBounds();
               // 오버레이 및 드래그 경로는 미리보기 메트릭을 적용하지 않고 뷰를 숨깁니다.
               // 숨겨진 캔버스에서 캡처가 실행된 경우 해당 메트릭도 복원합니다.
               const scene = deps.getFrameScene();
               if (deps.isOverlayOpen() || scene?.dragging) {
-                requestEmulation(pane, frameMetrics(pane, scene?.frames.get(pane.id), deps.getSettings().customPresets));
+                requestEmulation(
+                  pane,
+                  frameMetrics(pane, scene?.frames.get(pane.id), deps.getSettings().customPresets),
+                );
               }
               await pane.emulationTask;
             }
