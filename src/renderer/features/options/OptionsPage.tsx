@@ -1,4 +1,3 @@
-import * as React from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -15,18 +14,19 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
+import * as React from 'react';
 import { initialDevices } from '../../../shared/devices.ts';
 import type { AppSettings, Preset, ScalePreset, ThemePreference } from '../../../shared/ipc.ts';
-import { sizeText } from '../presets/DeviceMock.tsx';
-import { CustomPresetsPanel } from '../presets/CustomPresetsPanel.tsx';
-import { Button } from '../../ui/button.tsx';
-import { Input } from '../../ui/input.tsx';
 import { Badge } from '../../ui/badge.tsx';
+import { Button } from '../../ui/button.tsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card.tsx';
+import { Input } from '../../ui/input.tsx';
+import { Separator } from '../../ui/separator.tsx';
 import { Switch } from '../../ui/switch.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.tsx';
-import { Separator } from '../../ui/separator.tsx';
 import { StudioTooltip } from '../../ui/tooltip.tsx';
+import { CustomPresetsPanel } from '../presets/CustomPresetsPanel.tsx';
+import { sizeText } from '../presets/DeviceMock.tsx';
 
 export function OptionsPage({
   open,
@@ -59,15 +59,17 @@ export function OptionsPage({
 }) {
   const [tab, setTab] = React.useState('general');
   const [defaultUrlDraft, setDefaultUrlDraft] = React.useState(settings.defaultUrl);
+  const [prevDefaultUrl, setPrevDefaultUrl] = React.useState(settings.defaultUrl);
   const [selectedAddChoiceId, setAddChoiceId] = React.useState('');
-  const addChoice = presets.find(p => p.id === selectedAddChoiceId)
-    ?? presets.find(p => p.id === initialDevices[0]?.id)
-    ?? presets[0];
+  const addChoice =
+    presets.find(p => p.id === selectedAddChoiceId) ??
+    presets.find(p => p.id === initialDevices[0]?.id) ??
+    presets[0];
 
-  React.useEffect(() => {
+  if (settings.defaultUrl !== prevDefaultUrl) {
+    setPrevDefaultUrl(settings.defaultUrl);
     setDefaultUrlDraft(settings.defaultUrl);
-  }, [settings.defaultUrl]);
-
+  }
 
   return (
     <section id="options-page" hidden={!open} aria-label="설정" className="px-6 pt-6 pb-12">
@@ -80,28 +82,56 @@ export function OptionsPage({
         <aside className="sticky top-0 flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3 shadow-[var(--card-shadow)] max-[820px]:static">
           <div className="flex items-center justify-between border-b border-border px-2 pb-2.5">
             <h2 className="text-[15px] font-bold">설정</h2>
-            <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground">
+            <Badge
+              variant="secondary"
+              className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground"
+            >
               ⌘,
             </Badge>
           </div>
           <TabsList className="flex h-auto w-full flex-col items-stretch gap-1 border-0 bg-transparent p-0 max-[820px]:flex-row max-[820px]:flex-wrap">
-            <TabsTrigger value="general" data-options-tab="general" onClick={() => setTab('general')} className="h-9 px-3 text-sm">
+            <TabsTrigger
+              value="general"
+              data-options-tab="general"
+              onClick={() => setTab('general')}
+              className="h-9 px-3 text-sm"
+            >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
               <span>일반</span>
             </TabsTrigger>
-            <TabsTrigger value="appearance" data-options-tab="appearance" onClick={() => setTab('appearance')} className="h-9 px-3 text-sm">
+            <TabsTrigger
+              value="appearance"
+              data-options-tab="appearance"
+              onClick={() => setTab('appearance')}
+              className="h-9 px-3 text-sm"
+            >
               <Palette className="size-4" aria-hidden="true" />
               <span>화면 및 테마</span>
             </TabsTrigger>
-            <TabsTrigger value="defaults" data-options-tab="defaults" onClick={() => setTab('defaults')} className="h-9 px-3 text-sm">
+            <TabsTrigger
+              value="defaults"
+              data-options-tab="defaults"
+              onClick={() => setTab('defaults')}
+              className="h-9 px-3 text-sm"
+            >
               <LayoutGrid className="size-4" aria-hidden="true" />
               <span>기본 프레임</span>
             </TabsTrigger>
-            <TabsTrigger value="presets" data-options-tab="presets" onClick={() => setTab('presets')} className="h-9 px-3 text-sm">
+            <TabsTrigger
+              value="presets"
+              data-options-tab="presets"
+              onClick={() => setTab('presets')}
+              className="h-9 px-3 text-sm"
+            >
               <Smartphone className="size-4" aria-hidden="true" />
               <span>기기 프리셋</span>
             </TabsTrigger>
-            <TabsTrigger value="about" data-options-tab="about" onClick={() => setTab('about')} className="h-9 px-3 text-sm">
+            <TabsTrigger
+              value="about"
+              data-options-tab="about"
+              onClick={() => setTab('about')}
+              className="h-9 px-3 text-sm"
+            >
               <Info className="size-4" aria-hidden="true" />
               <span>정보 및 초기화</span>
             </TabsTrigger>
@@ -112,11 +142,18 @@ export function OptionsPage({
           <header className="flex items-start justify-between gap-4">
             <div>
               <h1 className="text-[22px] font-bold tracking-tight">나란히 설정</h1>
-              <p className="mt-1 text-[13.5px] text-muted-foreground">모든 변경 사항은 로컬 설정 파일에 자동 저장됩니다.</p>
+              <p className="mt-1 text-[13.5px] text-muted-foreground">
+                모든 변경 사항은 로컬 설정 파일에 자동 저장됩니다.
+              </p>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
               {feedback && (
-                <span id="options-feedback" role="status" aria-live="polite" className="max-w-[240px] text-right text-[13px] font-medium text-brand-ink">
+                <span
+                  id="options-feedback"
+                  role="status"
+                  aria-live="polite"
+                  className="max-w-[240px] text-right text-[13px] font-medium text-brand-ink"
+                >
                   {feedback}
                 </span>
               )}
@@ -135,7 +172,12 @@ export function OptionsPage({
             </div>
           </header>
 
-          <TabsContent value="general" forceMount hidden={tab !== 'general'} className="flex flex-col gap-4">
+          <TabsContent
+            value="general"
+            forceMount
+            hidden={tab !== 'general'}
+            className="flex flex-col gap-4"
+          >
             <Card>
               <CardHeader>
                 <CardTitle>시작 및 동작</CardTitle>
@@ -146,18 +188,28 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">시작 주소 (URL)</strong>
-                    <span className="text-[13px] text-muted-foreground">앱을 시작할 때 기본으로 열어둘 주소입니다. 비워두면 빈 작업 공간으로 시작합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      앱을 시작할 때 기본으로 열어둘 주소입니다. 비워두면 빈 작업 공간으로
+                      시작합니다.
+                    </span>
                   </div>
                   <form
                     id="option-url-form"
                     className="flex shrink-0 items-center gap-2"
                     onSubmit={e => {
                       e.preventDefault();
-                      void onCommand('settings-update', { defaultUrl: defaultUrlDraft }).then(res => {
+                      void (async () => {
+                        const res = await onCommand('settings-update', {
+                          defaultUrl: defaultUrlDraft,
+                        });
                         if (res !== undefined) {
-                          onFeedback(defaultUrlDraft.trim() ? '시작 주소를 저장했어요.' : '시작 주소를 비웠어요.');
+                          onFeedback(
+                            defaultUrlDraft.trim()
+                              ? '시작 주소를 저장했어요.'
+                              : '시작 주소를 비웠어요.',
+                          );
                         }
-                      });
+                      })();
                     }}
                   >
                     <Input
@@ -181,9 +233,15 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">기본 보기 모드</strong>
-                    <span className="text-[13px] text-muted-foreground">앱을 처음 켤 때 사용할 기본 작업 공간을 선택합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      앱을 처음 켤 때 사용할 기본 작업 공간을 선택합니다.
+                    </span>
                   </div>
-                  <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="기본 보기 모드">
+                  <div
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
+                    role="group"
+                    aria-label="기본 보기 모드"
+                  >
                     {(['responsive', 'sessions'] as const).map(choice => (
                       <Button
                         key={choice}
@@ -194,12 +252,12 @@ export function OptionsPage({
                         aria-pressed={settings.defaultMode === choice}
                         onClick={() =>
                           void onCommand('settings-update', { defaultMode: choice }).then(() =>
-                            onFeedback('기본 보기 모드를 저장했어요.')
+                            onFeedback('기본 보기 모드를 저장했어요.'),
                           )
                         }
                         className={
                           settings.defaultMode === choice
-                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] font-semibold text-foreground shadow-xs hover:bg-card'
                             : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                         }
                       >
@@ -213,27 +271,43 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">반응형 동작 동기화</strong>
-                    <span className="text-[13px] text-muted-foreground">반응형 보기의 상단 도구 모음에서 스크롤, 클릭, 입력, 페이지 이동 동기화를 각각 켜거나 끌 수 있습니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      반응형 보기의 상단 도구 모음에서 스크롤, 클릭, 입력, 페이지 이동 동기화를 각각
+                      켜거나 끌 수 있습니다.
+                    </span>
                   </div>
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="appearance" forceMount hidden={tab !== 'appearance'} className="flex flex-col gap-4">
+          <TabsContent
+            value="appearance"
+            forceMount
+            hidden={tab !== 'appearance'}
+            className="flex flex-col gap-4"
+          >
             <Card>
               <CardHeader>
                 <CardTitle>화면 및 테마</CardTitle>
-                <CardDescription>앱 크롬과 캔버스의 색상 테마, 그리드, 기본 프레임 배율을 조절합니다.</CardDescription>
+                <CardDescription>
+                  앱 크롬과 캔버스의 색상 테마, 그리드, 기본 프레임 배율을 조절합니다.
+                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3.5">
                 <Separator />
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">테마 모드</strong>
-                    <span className="text-[13px] text-muted-foreground">시스템 설정을 따르거나 라이트·다크 모드를 고정합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      시스템 설정을 따르거나 라이트·다크 모드를 고정합니다.
+                    </span>
                   </div>
-                  <div className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="테마 선택">
+                  <div
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
+                    role="group"
+                    aria-label="테마 선택"
+                  >
                     {(
                       [
                         ['system', '시스템', Monitor],
@@ -251,11 +325,16 @@ export function OptionsPage({
                         onClick={() => onThemeChange(choice)}
                         className={
                           settings.theme === choice
-                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                            ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] font-semibold text-foreground shadow-xs hover:bg-card'
                             : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                         }
                       >
-                        <Icon className={settings.theme === choice ? 'size-3.5 text-brand-ink' : 'size-3.5'} aria-hidden="true" />
+                        <Icon
+                          className={
+                            settings.theme === choice ? 'size-3.5 text-brand-ink' : 'size-3.5'
+                          }
+                          aria-hidden="true"
+                        />
                         <span>{label}</span>
                       </Button>
                     ))}
@@ -266,13 +345,17 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">캔버스 도트 그리드</strong>
-                    <span className="text-[13px] text-muted-foreground">작업 공간 배경의 격자 점을 표시합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      작업 공간 배경의 격자 점을 표시합니다.
+                    </span>
                   </div>
                   <Switch
                     id="option-grid"
                     aria-label="캔버스 도트 그리드 표시"
                     checked={settings.showGrid}
-                    onCheckedChange={checked => void onCommand('settings-update', { showGrid: checked })}
+                    onCheckedChange={checked =>
+                      void onCommand('settings-update', { showGrid: checked })
+                    }
                   />
                 </div>
 
@@ -280,7 +363,9 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">폴더블 접힘 가이드선</strong>
-                    <span className="text-[13px] text-muted-foreground">펼친 폴더블 기기 화면 위에 접히는 위치(접힘선·힌지)를 표시합니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      펼친 폴더블 기기 화면 위에 접히는 위치(접힘선·힌지)를 표시합니다.
+                    </span>
                   </div>
                   <Switch
                     id="option-fold-guides"
@@ -288,7 +373,11 @@ export function OptionsPage({
                     checked={settings.showFoldGuides}
                     onCheckedChange={checked =>
                       void onCommand('settings-update', { showFoldGuides: checked }).then(() =>
-                        onFeedback(checked ? '폴더블 접힘 가이드선을 켰어요.' : '폴더블 접힘 가이드선을 껐어요.')
+                        onFeedback(
+                          checked
+                            ? '폴더블 접힘 가이드선을 켰어요.'
+                            : '폴더블 접힘 가이드선을 껐어요.',
+                        ),
                       )
                     }
                   />
@@ -298,10 +387,16 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">기본 프레임 배율</strong>
-                    <span className="text-[13px] text-muted-foreground">새로 열거나 초기화한 기기 프레임의 기본 크기를 선택합니다(최소 폭 360px).</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      새로 열거나 초기화한 기기 프레임의 기본 크기를 선택합니다(최소 폭 360px).
+                    </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <div className="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]" role="group" aria-label="기본 프레임 배율">
+                    <div
+                      className="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
+                      role="group"
+                      aria-label="기본 프레임 배율"
+                    >
                       {(
                         [
                           ['compact', '컴팩트'],
@@ -316,10 +411,12 @@ export function OptionsPage({
                           size="sm"
                           data-scale-preset={presetKey}
                           aria-pressed={settings.scalePreset === presetKey}
-                          onClick={() => void onCommand('settings-update', { scalePreset: presetKey })}
+                          onClick={() =>
+                            void onCommand('settings-update', { scalePreset: presetKey })
+                          }
                           className={
                             settings.scalePreset === presetKey
-                              ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                              ? 'h-8 rounded-[7px] bg-card px-3 text-[13px] font-semibold text-foreground shadow-xs hover:bg-card'
                               : 'h-8 rounded-[7px] px-3 text-[13px] text-muted-foreground hover:text-foreground'
                           }
                         >
@@ -327,7 +424,12 @@ export function OptionsPage({
                         </Button>
                       ))}
                     </div>
-                    <Button type="button" variant="outline" id="option-reset-scales" onClick={onResetScales}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      id="option-reset-scales"
+                      onClick={onResetScales}
+                    >
                       배율 초기화
                     </Button>
                   </div>
@@ -336,11 +438,18 @@ export function OptionsPage({
             </Card>
           </TabsContent>
 
-          <TabsContent value="defaults" forceMount hidden={tab !== 'defaults'} className="flex flex-col gap-4">
+          <TabsContent
+            value="defaults"
+            forceMount
+            hidden={tab !== 'defaults'}
+            className="flex flex-col gap-4"
+          >
             <Card>
               <CardHeader>
                 <CardTitle>기본 반응형 프레임 구성</CardTitle>
-                <CardDescription>앱을 실행할 때 기본으로 열리는 반응형 기기 조합을 수정합니다.</CardDescription>
+                <CardDescription>
+                  앱을 실행할 때 기본으로 열리는 반응형 기기 조합을 수정합니다.
+                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3.5">
                 <Separator />
@@ -352,7 +461,7 @@ export function OptionsPage({
                       value={addChoice?.id ?? ''}
                       disabled={!addChoice}
                       onChange={e => setAddChoiceId(e.target.value)}
-                      className="h-9 max-w-[230px] rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-9 max-w-[230px] rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       {presets.map(p => (
                         <option key={p.id} value={p.id}>
@@ -367,8 +476,13 @@ export function OptionsPage({
                       disabled={!addChoice}
                       onClick={() => {
                         if (!addChoice) return;
-                        const next = [...settings.defaultDevices, { id: addChoice.id, posture: 'closed' as const }];
-                        void onCommand('defaults-update', next).then(() => onFeedback('기본 프레임에 기기를 추가했어요.'));
+                        const next = [
+                          ...settings.defaultDevices,
+                          { id: addChoice.id, posture: 'closed' as const },
+                        ];
+                        void onCommand('defaults-update', next).then(() =>
+                          onFeedback('기본 프레임에 기기를 추가했어요.'),
+                        );
                       }}
                     >
                       <Plus className="size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -383,7 +497,7 @@ export function OptionsPage({
                       id="defaults-save-current"
                       onClick={() =>
                         void onCommand('defaults-save-current').then(() =>
-                          onFeedback('현재 열린 구성을 기본 프레임으로 저장했어요.')
+                          onFeedback('현재 열린 구성을 기본 프레임으로 저장했어요.'),
                         )
                       }
                     >
@@ -394,7 +508,9 @@ export function OptionsPage({
                       variant="default"
                       id="defaults-apply"
                       onClick={() =>
-                        void onCommand('defaults-apply').then(() => onFeedback('기본 프레임을 작업 공간에 적용했어요.'))
+                        void onCommand('defaults-apply').then(() =>
+                          onFeedback('기본 프레임을 작업 공간에 적용했어요.'),
+                        )
                       }
                     >
                       지금 적용
@@ -405,7 +521,7 @@ export function OptionsPage({
                       id="defaults-restore"
                       onClick={() =>
                         void onCommand('defaults-update', initialDevices).then(() =>
-                          onFeedback('기본 프레임을 초기 구성으로 복원했어요.')
+                          onFeedback('기본 프레임을 초기 구성으로 복원했어요.'),
                         )
                       }
                     >
@@ -414,119 +530,169 @@ export function OptionsPage({
                   </div>
                 </div>
 
-                <ul id="default-frames-list" aria-label="기본 프레임 목록" className="flex flex-col gap-1.5">
-                  {settings.defaultDevices.map((choice, idx) => {
-                    const preset = presets.find(p => p.id === choice.id);
-                    if (!preset) return null;
-                    const screen = choice.posture === 'open' && preset.open ? preset.open : preset.closed;
-                    const dims = `${screen.width}×${screen.height}${preset.open ? (choice.posture === 'open' ? ' · 펼침' : ' · 접힘') : ''}`;
-                    return (
-                      <li
-                        key={`${choice.id}-${idx}`}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <strong className="truncate text-[13.5px] font-semibold">
-                            {idx + 1}. {preset.name}
-                          </strong>
-                          <span className="font-mono text-[12.5px] text-muted-foreground tabular-nums">{dims}</span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {preset.open && (
+                <ul
+                  id="default-frames-list"
+                  aria-label="기본 프레임 목록"
+                  className="flex flex-col gap-1.5"
+                >
+                  {(() => {
+                    const seenCounts = new Map<string, number>();
+                    return settings.defaultDevices.map((choice, idx) => {
+                      const occurrence = seenCounts.get(choice.id) ?? 0;
+                      seenCounts.set(choice.id, occurrence + 1);
+                      const preset = presets.find(p => p.id === choice.id);
+                      if (!preset) return null;
+                      const screen =
+                        choice.posture === 'open' && preset.open ? preset.open : preset.closed;
+                      const dims = `${screen.width}×${screen.height}${preset.open ? (choice.posture === 'open' ? ' · 펼침' : ' · 접힘') : ''}`;
+                      return (
+                        <li
+                          key={`${choice.id}-${occurrence}`}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted px-3 py-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <strong className="truncate text-[13.5px] font-semibold">
+                              {idx + 1}. {preset.name}
+                            </strong>
+                            <span className="font-mono text-[12.5px] text-muted-foreground tabular-nums">
+                              {dims}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {preset.open && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-xs"
+                                aria-label={
+                                  choice.posture === 'open'
+                                    ? '기본 상태를 접힘으로 변경'
+                                    : '기본 상태를 펼침으로 변경'
+                                }
+                                onClick={() => {
+                                  const next = settings.defaultDevices.map((d, i) =>
+                                    i === idx
+                                      ? {
+                                          ...d,
+                                          posture:
+                                            d.posture === 'open'
+                                              ? ('closed' as const)
+                                              : ('open' as const),
+                                        }
+                                      : d,
+                                  );
+                                  void onCommand('defaults-update', next);
+                                }}
+                              >
+                                <UnfoldHorizontal className="size-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
                               size="icon-xs"
-                              aria-label={choice.posture === 'open' ? '기본 상태를 접힘으로 변경' : '기본 상태를 펼침으로 변경'}
+                              disabled={idx === 0}
+                              aria-label="위로 이동"
                               onClick={() => {
-                                const next = settings.defaultDevices.map((d, i) =>
-                                  i === idx ? { ...d, posture: d.posture === 'open' ? ('closed' as const) : ('open' as const) } : d
-                                );
+                                const next = [...settings.defaultDevices];
+                                [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
                                 void onCommand('defaults-update', next);
                               }}
                             >
-                              <UnfoldHorizontal className="size-3.5" aria-hidden="true" />
+                              <ArrowUp className="size-3.5" aria-hidden="true" />
                             </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-xs"
-                            disabled={idx === 0}
-                            aria-label="위로 이동"
-                            onClick={() => {
-                              const next = [...settings.defaultDevices];
-                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                              void onCommand('defaults-update', next);
-                            }}
-                          >
-                            <ArrowUp className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-xs"
-                            disabled={idx === settings.defaultDevices.length - 1}
-                            aria-label="아래로 이동"
-                            onClick={() => {
-                              const next = [...settings.defaultDevices];
-                              [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                              void onCommand('defaults-update', next);
-                            }}
-                          >
-                            <ArrowDown className="size-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon-xs"
-                            disabled={settings.defaultDevices.length <= 1}
-                            aria-label="기본 프레임에서 제거"
-                            onClick={() => {
-                              const next = settings.defaultDevices.filter((_, i) => i !== idx);
-                              void onCommand('defaults-update', next);
-                            }}
-                            className="hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
-                          >
-                            <X className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              disabled={idx === settings.defaultDevices.length - 1}
+                              aria-label="아래로 이동"
+                              onClick={() => {
+                                const next = [...settings.defaultDevices];
+                                [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                void onCommand('defaults-update', next);
+                              }}
+                            >
+                              <ArrowDown className="size-3.5" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              disabled={settings.defaultDevices.length <= 1}
+                              aria-label="기본 프레임에서 제거"
+                              onClick={() => {
+                                const next = settings.defaultDevices.filter((_, i) => i !== idx);
+                                void onCommand('defaults-update', next);
+                              }}
+                              className="hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
+                            >
+                              <X className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    });
+                  })()}
                 </ul>
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="presets" forceMount hidden={tab !== 'presets'} className="flex flex-col gap-4">
-            <CustomPresetsPanel customPresets={settings.customPresets} onCommand={onCommand} onFeedback={onFeedback} />
+          <TabsContent
+            value="presets"
+            forceMount
+            hidden={tab !== 'presets'}
+            className="flex flex-col gap-4"
+          >
+            <CustomPresetsPanel
+              customPresets={settings.customPresets}
+              onCommand={onCommand}
+              onFeedback={onFeedback}
+            />
           </TabsContent>
 
-          <TabsContent value="about" forceMount hidden={tab !== 'about'} className="flex flex-col gap-4">
+          <TabsContent
+            value="about"
+            forceMount
+            hidden={tab !== 'about'}
+            className="flex flex-col gap-4"
+          >
             <Card>
               <CardHeader>
                 <CardTitle>작업 공간 정보 및 단축키</CardTitle>
-                <CardDescription>현재 실행 중인 브라우저 엔진, 단축키, 프로필 격리 정보입니다.</CardDescription>
+                <CardDescription>
+                  현재 실행 중인 브라우저 엔진, 단축키, 프로필 격리 정보입니다.
+                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3.5">
                 <Separator />
                 <div className="grid grid-cols-3 gap-2.5 max-[720px]:grid-cols-1">
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
                     <span className="text-xs text-muted-foreground">브라우저 엔진</span>
-                    <strong id="options-engine" className="font-mono text-[13.5px] font-semibold tabular-nums">
+                    <strong
+                      id="options-engine"
+                      className="font-mono text-[13.5px] font-semibold tabular-nums"
+                    >
                       Chromium {chromium}
                     </strong>
                   </div>
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
                     <span className="text-xs text-muted-foreground">현재 작업 공간</span>
-                    <strong id="options-summary" className="font-mono text-[13.5px] font-semibold tabular-nums">
-                      {mode === 'responsive' ? `반응형 보기 · ${itemCount}개 화면` : `계정 비교 · ${itemCount}개 프로필`}
+                    <strong
+                      id="options-summary"
+                      className="font-mono text-[13.5px] font-semibold tabular-nums"
+                    >
+                      {mode === 'responsive'
+                        ? `반응형 보기 · ${itemCount}개 화면`
+                        : `계정 비교 · ${itemCount}개 프로필`}
                     </strong>
                   </div>
                   <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted px-3 py-2.5">
                     <span className="text-xs text-muted-foreground">프로필 격리</span>
-                    <strong className="font-mono text-[13.5px] font-semibold">공용 / 프로필 A·B / 임시 게스트</strong>
+                    <strong className="font-mono text-[13.5px] font-semibold">
+                      공용 / 프로필 A·B / 임시 게스트
+                    </strong>
                   </div>
                 </div>
 
@@ -537,9 +703,15 @@ export function OptionsPage({
                     ['프레임 좌우 이동 (가로 1줄)', '상단 바 드래그'],
                     ['프레임 크기 초기화 (최소 360px)', '우하단 그립 더블클릭'],
                   ].map(([desc, keyLabel]) => (
-                    <div key={desc} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[13px]">
+                    <div
+                      key={desc}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[13px]"
+                    >
                       <span>{desc}</span>
-                      <Badge variant="secondary" className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground">
+                      <Badge
+                        variant="secondary"
+                        className="rounded-md border-input px-1.5 py-0.5 font-mono text-xs text-foreground"
+                      >
                         {keyLabel}
                       </Badge>
                     </div>
@@ -550,9 +722,17 @@ export function OptionsPage({
                 <div className="flex items-center justify-between gap-4 max-[720px]:flex-col max-[720px]:items-start">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <strong className="text-sm font-semibold">모든 설정 초기화</strong>
-                    <span className="text-[13px] text-muted-foreground">테마, 그리드, 시작 주소, 기본 프레임 및 사용자 정의 프리셋을 처음 상태로 되돌립니다.</span>
+                    <span className="text-[13px] text-muted-foreground">
+                      테마, 그리드, 시작 주소, 기본 프레임 및 사용자 정의 프리셋을 처음 상태로
+                      되돌립니다.
+                    </span>
                   </div>
-                  <Button type="button" variant="outline" id="option-reset-all" onClick={onResetAll}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    id="option-reset-all"
+                    onClick={onResetAll}
+                  >
                     <RotateCcw className="size-3.5 text-muted-foreground" aria-hidden="true" />
                     <span>전체 초기화</span>
                   </Button>

@@ -1,4 +1,3 @@
-import * as React from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -18,14 +17,15 @@ import {
   UnfoldHorizontal,
   X,
 } from 'lucide-react';
+import * as React from 'react';
 import { isPageScheme } from '../../../shared/frame-conditions.ts';
 import type { PageScheme } from '../../../shared/frame-conditions.ts';
 import { MIN_FRAME_WIDTH } from '../../../shared/frames.ts';
 import type { FrameSize } from '../../../shared/frames.ts';
 import type { PaneItem } from '../../../shared/ipc.ts';
 import { consolePaneLabel } from '../../../shared/pane-label.ts';
-import { Button } from '../../ui/button.tsx';
 import { Badge } from '../../ui/badge.tsx';
+import { Button } from '../../ui/button.tsx';
 import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 const navigationLabels: Record<NonNullable<PaneItem['navigation']>, string> = {
@@ -75,8 +75,16 @@ export function PaneCard({
   onEditUserAgent: (paneId: string) => void;
   onProfileChange: (index: number, profile: string) => void;
   onMoveDelta: (index: number, delta: number) => void;
-  onStartResize: (item: PaneItem, screen: FrameSize, e: React.PointerEvent<HTMLButtonElement>) => void;
-  onStepResize: (item: PaneItem, screen: FrameSize, e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  onStartResize: (
+    item: PaneItem,
+    screen: FrameSize,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => void;
+  onStepResize: (
+    item: PaneItem,
+    screen: FrameSize,
+    e: React.KeyboardEvent<HTMLButtonElement>,
+  ) => void;
   onResetScale: (id: string) => void;
   onZoomStep: (item: PaneItem, screen: FrameSize, direction: 1 | -1) => void;
   onFitWindow: (item: PaneItem, screen: FrameSize) => void;
@@ -129,7 +137,10 @@ export function PaneCard({
                 <GripVertical className="size-3.5" />
               </span>
             </StudioTooltip>
-            <strong className="device min-w-0 truncate text-[13px] font-semibold text-foreground" title={deviceTitle}>
+            <strong
+              className="device min-w-0 truncate text-[13px] font-semibold text-foreground"
+              title={deviceTitle}
+            >
               {deviceTitle}
             </strong>
             {metricsText && (
@@ -159,13 +170,16 @@ export function PaneCard({
                   const value = e.currentTarget.value;
                   if (isPageScheme(value)) onPageSchemeChange(item.id, value);
                 }}
-                className="h-6 rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-6 rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                {Object.entries(pageSchemes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {Object.entries(pageSchemes).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </label>
           )}
-
         </div>
 
         <div className="pane-actions">
@@ -175,7 +189,7 @@ export function PaneCard({
               hidden={mode === 'responsive'}
               value={item.profile}
               onChange={e => onProfileChange(index, e.target.value)}
-              className="h-6 max-w-[108px] rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-6 max-w-[108px] rounded-[6px] border border-border bg-secondary px-1.5 text-xs text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <option value="shared">공용</option>
               <option value="a">프로필 A</option>
@@ -207,12 +221,17 @@ export function PaneCard({
                 aria-label={rotateLabel}
                 hidden={!item.preset?.mobile}
                 onClick={() => onCommand('rotate', index)}
-                className={isLandscape ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'}
+                className={
+                  isLandscape ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'
+                }
               >
                 {isLandscape ? (
                   <RectangleVertical className="rotate-icon-portrait size-3.5" aria-hidden="true" />
                 ) : (
-                  <RectangleHorizontal className="rotate-icon-landscape size-3.5" aria-hidden="true" />
+                  <RectangleHorizontal
+                    className="rotate-icon-landscape size-3.5"
+                    aria-hidden="true"
+                  />
                 )}
               </Button>
             </StudioTooltip>
@@ -273,7 +292,11 @@ export function PaneCard({
                 aria-label="이 화면의 User-Agent 변경"
                 aria-haspopup="dialog"
                 onClick={() => onEditUserAgent(item.id)}
-                className={item.customUserAgent ? 'border-transparent' : 'text-muted-foreground hover:text-foreground'}
+                className={
+                  item.customUserAgent
+                    ? 'border-transparent'
+                    : 'text-muted-foreground hover:text-foreground'
+                }
               >
                 <Fingerprint className="size-3.5" aria-hidden="true" />
               </Button>
@@ -332,20 +355,33 @@ export function PaneCard({
           <span className="text-[13px] text-muted-foreground">상단 주소창에 주소를 입력하세요</span>
         </span>
         {item.preset?.foldGuide && (
-          <div className="fold-guide-overlay" data-fold-axis={item.preset.foldGuide.axis} aria-hidden="true">
+          <div
+            className="fold-guide-overlay"
+            data-fold-axis={item.preset.foldGuide.axis}
+            aria-hidden="true"
+          >
             {item.preset.foldGuide.positions.map((pos, idx) => {
               const guide = item.preset!.foldGuide!;
               const pct = `${(pos * 100).toFixed(4)}%`;
               const isVertical = guide.axis === 'vertical';
-              const hingePx = guide.hingeWidth ? Math.max(8, Math.round(guide.hingeWidth * scale)) : 0;
+              const hingePx = guide.hingeWidth
+                ? Math.max(8, Math.round(guide.hingeWidth * scale))
+                : 0;
               const coordStyle = isVertical ? { left: pct } : { top: pct };
               const bandStyle = hingePx
                 ? { ...coordStyle, ...(isVertical ? { width: hingePx } : { height: hingePx }) }
                 : coordStyle;
-              const label = hingePx ? '힌지' : guide.positions.length > 1 ? `접힘선 ${idx + 1}` : '접힘선';
+              const label = hingePx
+                ? '힌지'
+                : guide.positions.length > 1
+                  ? `접힘선 ${idx + 1}`
+                  : '접힘선';
               return (
-                <React.Fragment key={`${guide.axis}-${idx}`}>
-                  <div className={`fold-guide-band ${guide.axis}${hingePx ? ' hinge' : ''}`} style={bandStyle} />
+                <React.Fragment key={`${guide.axis}-${pos}`}>
+                  <div
+                    className={`fold-guide-band ${guide.axis}${hingePx ? ' hinge' : ''}`}
+                    style={bandStyle}
+                  />
                   <div className={`fold-guide-line ${guide.axis}`} style={coordStyle} />
                   <span className={`fold-guide-tag ${guide.axis}`} style={coordStyle}>
                     {label}
@@ -377,7 +413,7 @@ export function PaneCard({
           <StudioTooltip label="현재 배율 (클릭하여 기본 배율 초기화)" side="top">
             <button
               type="button"
-              className="frame-scale cursor-pointer rounded bg-secondary px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="frame-scale hover:bg-hover cursor-pointer rounded bg-secondary px-1.5 py-0.5 text-xs text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               aria-label={`현재 배율 ${Math.round(scale * 100)}%, 클릭하여 초기화`}
               onClick={() => onResetScale(item.id)}
             >
@@ -457,7 +493,10 @@ export function PaneCard({
               <ChevronRight className="size-3.5" aria-hidden="true" />
             </Button>
           </StudioTooltip>
-          <StudioTooltip label="드래그·방향키로 크기 조절 (최소 360px · 더블클릭 초기화)" side="left">
+          <StudioTooltip
+            label="드래그·방향키로 크기 조절 (최소 360px · 더블클릭 초기화)"
+            side="left"
+          >
             <Button
               type="button"
               variant="outline"

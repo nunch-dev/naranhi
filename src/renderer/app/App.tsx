@@ -1,11 +1,21 @@
 import * as React from 'react';
 import { initialDevices } from '../../shared/devices.ts';
-import { defaultFrameScale, fitFrame, fitWindowScale, MIN_FRAME_WIDTH, stepFrameScale } from '../../shared/frames.ts';
+import {
+  defaultFrameScale,
+  fitFrame,
+  fitWindowScale,
+  MIN_FRAME_WIDTH,
+  stepFrameScale,
+} from '../../shared/frames.ts';
 import type { FrameSize } from '../../shared/frames.ts';
 import type { AppSettings, PaneItem, PaneState, ThemePreference } from '../../shared/ipc.ts';
 import { paneGrid } from '../../shared/model.ts';
 import { consolePaneLabel } from '../../shared/pane-label.ts';
-import { frameCapacity, frameScaleMultiplier, layoutFrames } from '../features/canvas/frame-layout.ts';
+import {
+  frameCapacity,
+  frameScaleMultiplier,
+  layoutFrames,
+} from '../features/canvas/frame-layout.ts';
 import type { FitMode } from '../features/canvas/frame-layout.ts';
 import { FRAME_JUMP_HEIGHT, FrameJumpNav } from '../features/canvas/FrameJumpNav.tsx';
 import { PaneCard } from '../features/canvas/PaneCard.tsx';
@@ -43,11 +53,15 @@ export function App() {
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [consoleOpen, setConsoleOpen] = React.useState(false);
   const [userAgentPaneId, setUserAgentPaneId] = React.useState<string | null>(null);
-  const userAgentIndex = userAgentPaneId ? (paneState?.items ?? []).findIndex(item => item.id === userAgentPaneId) : -1;
+  const userAgentIndex = userAgentPaneId
+    ? (paneState?.items ?? []).findIndex(item => item.id === userAgentPaneId)
+    : -1;
   const overlayOpen = optionsOpen || presetOpen || userAgentIndex >= 0;
   const consoleFeed = useConsoleFeed();
   const [optionsFeedback, setOptionsFeedback] = React.useState('');
-  const [systemLight, setSystemLight] = React.useState(() => window.matchMedia('(prefers-color-scheme: light)').matches);
+  const [systemLight, setSystemLight] = React.useState(
+    () => window.matchMedia('(prefers-color-scheme: light)').matches,
+  );
   const [scales, setScales] = React.useState<Map<string, number>>(() => new Map());
   const [fitMode, setFitMode] = React.useState<FitMode>('manual');
   const [canvasSize, setCanvasSize] = React.useState({ width: 1200, height: 680 });
@@ -65,16 +79,19 @@ export function App() {
   const presetOpenRef = React.useRef(false);
   const modeRef = React.useRef<'responsive' | 'sessions'>('responsive');
 
-  optionsOpenRef.current = optionsOpen;
-  presetOpenRef.current = presetOpen;
-  modeRef.current = paneState?.mode ?? 'responsive';
-
   const settings = paneState?.settings ?? defaultAppSettings;
   const mode = paneState?.mode ?? 'responsive';
   const items = paneState?.items ?? [];
   const jumpHeight = mode === 'responsive' && items.length > 0 ? FRAME_JUMP_HEIGHT : 0;
   const themePreference = settings.theme;
-  const resolvedTheme = themePreference === 'system' ? (systemLight ? 'light' : 'dark') : themePreference;
+  const resolvedTheme =
+    themePreference === 'system' ? (systemLight ? 'light' : 'dark') : themePreference;
+
+  React.useEffect(() => {
+    optionsOpenRef.current = optionsOpen;
+    presetOpenRef.current = presetOpen;
+    modeRef.current = mode;
+  }, [optionsOpen, presetOpen, mode]);
 
   React.useEffect(() => {
     document.body.classList.toggle('macos', navigator.platform.startsWith('Mac'));
@@ -89,6 +106,102 @@ export function App() {
     document.documentElement.dataset.theme = resolvedTheme;
   }, [themePreference, resolvedTheme]);
 
+  const showOptionsFeedback = React.useCallback((message: string, isError = false) => {
+    setOptionsFeedback(message);
+    const el = document.getElementById('options-feedback');
+    if (el) el.style.color = isError ? 'var(--error)' : 'var(--accent-ink)';
+    window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => setOptionsFeedback(''), 2800);
+  }, []);
+
+  const command = React.useCallback(
+    async (action: string, arg?: unknown, extra?: unknown) => {
+      try {
+        setNotice('');
+        return await window.pane.command(action, arg, extra);
+      } catch (error) {
+        const msg = (error instanceof Error ? error.message : '요청을 완료하지 못했어요.').replace(
+          /^.*?Error: /,
+          '',
+        );
+        if (optionsOpenRef.current) showOptionsFeedback(msg, true);
+        else setNotice(msg);
+        return undefined;
+      }
+    },
+    [showOptionsFeedback],
+  );
+
+  const syncFrames = React.useCallback(() => {
+    if (sceneScheduledRef.current) return;
+    sceneScheduledRef.current = true;
+    window.setTimeout(() => {
+      sceneScheduledRef.current = false;
+      const canvas = canvasRef.current;
+      const panes = panesRef.current;
+      if (!canvas || !panes || modeRef.current !== 'responsive') return;
+      const area = canvas.getBoundingClientRect();
+      const frames = Array.from(panes.querySelectorAll<HTMLElement>('.pane-card')).map(card => {
+        const box = card.querySelector('.frame-preview')!.getBoundingClientRect();
+        return {
+          id: card.dataset.pane,
+          rect: { x: box.x - area.x, y: box.y - area.y, width: box.width, height: box.height },
+        };
+      });
+      void window.pane
+        .command('frame-scene', {
+          viewport: {
+            x: area.x,
+            y: area.y,
+            width: canvas.clientWidth,
+            height: canvas.clientHeight,
+          },
+          frames,
+          dragging: gestureActiveRef.current() || presetOpenRef.current || optionsOpenRef.current,
+        })
+        .catch(() => {});
+    });
+  }, []);
+
+  const capacity = React.useMemo(
+    () => frameCapacity(canvasSize, jumpHeight),
+    [canvasSize, jumpHeight],
+  );
+
+  const resizeScale = React.useCallback(
+    (id: string, scale: number) => {
+      setScales(prev => new Map(prev).set(id, scale));
+    },
+    [setScales],
+  );
+  const moveFrame = React.useCallback(
+    (id: string, targetId: string) => command('frame-move', id, targetId),
+    [command],
+  );
+  const {
+    placeholderRef,
+    resizing,
+    dragPreview,
+    optimisticOrderIds,
+    isDragging,
+    settleMove,
+    restoreDraggedCard,
+    startResize,
+    startStripDrag,
+  } = useFrameGestures({
+    canvasRef,
+    panesRef,
+    responsive: mode === 'responsive',
+    capacity,
+    syncFrames,
+    onResizeScale: resizeScale,
+    moveFrame,
+  });
+
+  React.useEffect(() => {
+    gestureActiveRef.current = isDragging;
+  }, [isDragging]);
+
   React.useEffect(() => {
     const handleState = (next: PaneState) => {
       setPaneState(next);
@@ -99,7 +212,8 @@ export function App() {
       if (
         next.mode === 'responsive' &&
         next.actionAddress &&
-        (previousActionAddressRef.current !== next.actionAddress || previousModeRef.current !== next.mode) &&
+        (previousActionAddressRef.current !== next.actionAddress ||
+          previousModeRef.current !== next.mode) &&
         document.activeElement !== urlInputRef.current
       ) {
         setUrlInput(next.actionAddress);
@@ -123,7 +237,9 @@ export function App() {
       setSelectedPresetId(prev =>
         next.presets.some(p => p.id === prev)
           ? prev
-          : next.presets.find(p => p.id === initialDevices[0]?.id)?.id ?? next.presets[0]?.id ?? ''
+          : (next.presets.find(p => p.id === initialDevices[0]?.id)?.id ??
+            next.presets[0]?.id ??
+            ''),
       );
 
       if (next.mode === 'responsive') {
@@ -141,82 +257,34 @@ export function App() {
       settleMove(next);
     };
     return subscribePaneState(handleState);
+  }, [settleMove]);
+
+  const setOptions = React.useCallback((open: boolean) => {
+    setOptionsOpen(open);
+    optionsOpenRef.current = open;
+    if (open) {
+      setPresetOpen(false);
+      presetOpenRef.current = false;
+    }
   }, []);
-
-  const showOptionsFeedback = React.useCallback((message: string, isError = false) => {
-    setOptionsFeedback(message);
-    const el = document.getElementById('options-feedback');
-    if (el) el.style.color = isError ? 'var(--error)' : 'var(--accent-ink)';
-    window.clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = window.setTimeout(() => setOptionsFeedback(''), 2800);
-  }, []);
-
-  const command = React.useCallback(
-    async (action: string, arg?: unknown, extra?: unknown) => {
-      try {
-        setNotice('');
-        return await window.pane.command(action, arg, extra);
-      } catch (error) {
-        const msg = (error instanceof Error ? error.message : '요청을 완료하지 못했어요.').replace(/^.*?Error: /, '');
-        if (optionsOpenRef.current) showOptionsFeedback(msg, true);
-        else setNotice(msg);
-        return undefined;
-      }
-    },
-    [showOptionsFeedback]
-  );
-
-  const syncFrames = React.useCallback(() => {
-    if (sceneScheduledRef.current) return;
-    sceneScheduledRef.current = true;
-    window.setTimeout(() => {
-      sceneScheduledRef.current = false;
-      const canvas = canvasRef.current;
-      const panes = panesRef.current;
-      if (!canvas || !panes || modeRef.current !== 'responsive') return;
-      const area = canvas.getBoundingClientRect();
-      const frames = Array.from(panes.querySelectorAll<HTMLElement>('.pane-card')).map(card => {
-        const box = card.querySelector('.frame-preview')!.getBoundingClientRect();
-        return {
-          id: card.dataset.pane,
-          rect: { x: box.x - area.x, y: box.y - area.y, width: box.width, height: box.height },
-        };
-      });
-      void window.pane
-        .command('frame-scene', {
-          viewport: { x: area.x, y: area.y, width: canvas.clientWidth, height: canvas.clientHeight },
-          frames,
-          dragging: gestureActiveRef.current() || presetOpenRef.current || optionsOpenRef.current,
-        })
-        .catch(() => {});
-    });
-  }, []);
-
-  const setOptions = React.useCallback(
-    (open: boolean) => {
-      setOptionsOpen(open);
-      optionsOpenRef.current = open;
-      if (open) {
-        setPresetOpen(false);
-        presetOpenRef.current = false;
-      }
-    },
-    []
-  );
 
   React.useLayoutEffect(() => {
-    void command('overlay', overlayOpen);
+    void window.pane.command('overlay', overlayOpen).catch(() => {});
     syncFrames();
-  }, [command, overlayOpen, syncFrames]);
+  }, [overlayOpen, syncFrames]);
 
   React.useLayoutEffect(() => {
-    void command('console-dock', consoleOpen);
-  }, [command, consoleOpen]);
+    void window.pane.command('console-dock', consoleOpen).catch(() => {});
+  }, [consoleOpen]);
 
   const closeUserAgent = () => {
     if (!userAgentPaneId) return;
     setUserAgentPaneId(null);
-    document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(userAgentPaneId)}"] [data-action="user-agent"]`)?.focus();
+    document
+      .querySelector<HTMLElement>(
+        `[data-pane="${CSS.escape(userAgentPaneId)}"] [data-action="user-agent"]`,
+      )
+      ?.focus();
   };
 
   const setConsoleDock = (open: boolean) => {
@@ -259,45 +327,24 @@ export function App() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (e: WheelEvent) => {
-      if (paneState?.mode !== 'responsive' || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      const nav = e.target instanceof Element ? e.target.closest<HTMLElement>('.frame-jump-nav') : null;
+      if (paneState?.mode !== 'responsive' || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY))
+        return;
+      const nav =
+        e.target instanceof Element ? e.target.closest<HTMLElement>('.frame-jump-nav') : null;
       const scroller = nav ? nav.querySelector<HTMLElement>('.frame-jump-chips') : canvas;
       if (!scroller || (nav && scroller.scrollWidth <= scroller.clientWidth)) return;
       e.preventDefault();
       const distance =
-        e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * scroller.clientWidth : e.deltaY;
+        e.deltaMode === 1
+          ? e.deltaY * 18
+          : e.deltaMode === 2
+            ? e.deltaY * scroller.clientWidth
+            : e.deltaY;
       scroller.scrollLeft += distance;
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [paneState?.mode]);
-
-  const capacity = React.useMemo(() => frameCapacity(canvasSize, jumpHeight), [canvasSize, jumpHeight]);
-
-  const resizeScale = React.useCallback((id: string, scale: number) => {
-    setScales(prev => new Map(prev).set(id, scale));
-  }, []);
-  const moveFrame = React.useCallback((id: string, targetId: string) => command('frame-move', id, targetId), [command]);
-  const {
-    placeholderRef,
-    resizing,
-    dragPreview,
-    optimisticOrderIds,
-    isDragging,
-    settleMove,
-    restoreDraggedCard,
-    startResize,
-    startStripDrag,
-  } = useFrameGestures({
-    canvasRef,
-    panesRef,
-    responsive: mode === 'responsive',
-    capacity,
-    syncFrames,
-    onResizeScale: resizeScale,
-    moveFrame,
-  });
-  gestureActiveRef.current = isDragging;
 
   const scaleMultiplier = frameScaleMultiplier(settings.scalePreset);
 
@@ -312,19 +359,22 @@ export function App() {
         optimisticOrderIds,
         dragPreview,
       }),
-    [paneState?.items, capacity, scales, scaleMultiplier, fitMode, optimisticOrderIds, dragPreview]
+    [paneState?.items, capacity, scales, scaleMultiplier, fitMode, optimisticOrderIds, dragPreview],
   );
 
   React.useLayoutEffect(() => {
-    restoreDraggedCard();
-    syncFrames();
-  }, [computedFrames, paneState?.mode, paneState?.items, consoleOpen, restoreDraggedCard, syncFrames]);
+    if (computedFrames && paneState?.mode !== undefined && consoleOpen !== undefined) {
+      restoreDraggedCard();
+      syncFrames();
+    }
+  }, [computedFrames, paneState?.mode, consoleOpen, restoreDraggedCard, syncFrames]);
 
   const displayedScale = (id: string, screen: FrameSize) => {
     const idx = paneState?.items.findIndex(i => i.id === id) ?? -1;
     return (
       (idx >= 0 ? computedFrames.frames[idx]?.scale : undefined) ??
-      fitFrame(screen, capacity, scales.get(id) ?? defaultFrameScale(screen) * scaleMultiplier).scale
+      fitFrame(screen, capacity, scales.get(id) ?? defaultFrameScale(screen) * scaleMultiplier)
+        .scale
     );
   };
 
@@ -347,7 +397,11 @@ export function App() {
     if (fitMode !== 'manual') setFitMode('manual');
   };
 
-  const resizeFromDisplayedScale = (item: PaneItem, screen: FrameSize, e: React.PointerEvent<HTMLButtonElement>) => {
+  const resizeFromDisplayedScale = (
+    item: PaneItem,
+    screen: FrameSize,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
     startResize(item.id, screen, e, () => {
       const startScale = displayedScale(item.id, screen);
       if (fitMode !== 'manual') snapshotManualScales(item.id, startScale);
@@ -355,7 +409,11 @@ export function App() {
     });
   };
 
-  const stepResize = (item: PaneItem, screen: FrameSize, e: React.KeyboardEvent<HTMLButtonElement>) => {
+  const stepResize = (
+    item: PaneItem,
+    screen: FrameSize,
+    e: React.KeyboardEvent<HTMLButtonElement>,
+  ) => {
     if (!['ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'Home'].includes(e.key)) return;
     e.preventDefault();
     if (e.key === 'Home') {
@@ -410,7 +468,8 @@ export function App() {
     const card = document.getElementById(`frame-${id}`);
     if (!canvas || !card || !canvas.contains(card)) return;
     const box = card.getBoundingClientRect();
-    canvas.scrollLeft += box.left + (box.width - canvas.clientWidth) / 2 - canvas.getBoundingClientRect().left;
+    canvas.scrollLeft +=
+      box.left + (box.width - canvas.clientWidth) / 2 - canvas.getBoundingClientRect().left;
   };
 
   const itemsById = new Map(items.map(item => [item.id, item]));
@@ -458,13 +517,15 @@ export function App() {
         responsiveEnabled={mode === 'responsive'}
         itemCount={items.length}
         capturingAll={capturingAll}
-        onCaptureAll={async () => {
-          setCapturingAll(true);
-          try {
-            await command('capture-all');
-          } finally {
-            setCapturingAll(false);
-          }
+        onCaptureAll={() => {
+          void (async () => {
+            setCapturingAll(true);
+            try {
+              await command('capture-all');
+            } finally {
+              setCapturingAll(false);
+            }
+          })();
         }}
         chromium={paneState?.chromium ?? ''}
         fitMode={fitMode}
@@ -521,14 +582,24 @@ export function App() {
           style={
             mode === 'responsive'
               ? {
-                  width: Math.max(Math.max(0, canvasSize.width - 40), computedFrames.strip.totalWidth),
-                  height: Math.max(Math.max(0, canvasSize.height - jumpHeight - 24), computedFrames.strip.maxHeight),
+                  width: Math.max(
+                    Math.max(0, canvasSize.width - 40),
+                    computedFrames.strip.totalWidth,
+                  ),
+                  height: Math.max(
+                    Math.max(0, canvasSize.height - jumpHeight - 24),
+                    computedFrames.strip.maxHeight,
+                  ),
                 }
               : undefined
           }
         >
           {items.map((item, i) => {
-            const frame = computedFrames.frames[i] ?? { width: MIN_FRAME_WIDTH, height: 240, scale: 1 };
+            const frame = computedFrames.frames[i] ?? {
+              width: MIN_FRAME_WIDTH,
+              height: 240,
+              scale: 1,
+            };
             const placement = computedFrames.placementById.get(item.id);
             return (
               <PaneCard
@@ -560,7 +631,9 @@ export function App() {
               />
             );
           })}
-          {mode === 'responsive' && <div ref={placeholderRef} className="grid-placeholder" hidden />}
+          {mode === 'responsive' && (
+            <div ref={placeholderRef} className="grid-placeholder" hidden />
+          )}
         </section>
       </div>
 
@@ -600,7 +673,9 @@ export function App() {
         onResetAll={() => {
           setFitMode('manual');
           setScales(new Map());
-          void command('settings-reset').then(() => showOptionsFeedback('모든 설정을 초기 상태로 되돌렸어요.'));
+          void command('settings-reset').then(() =>
+            showOptionsFeedback('모든 설정을 초기 상태로 되돌렸어요.'),
+          );
         }}
         onFeedback={showOptionsFeedback}
       />

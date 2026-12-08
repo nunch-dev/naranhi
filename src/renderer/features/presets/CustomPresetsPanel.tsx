@@ -1,11 +1,11 @@
-import * as React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import * as React from 'react';
 import type { Preset } from '../../../shared/ipc.ts';
-import { sizeText } from './DeviceMock.tsx';
 import { Button } from '../../ui/button.tsx';
-import { Input } from '../../ui/input.tsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card.tsx';
+import { Input } from '../../ui/input.tsx';
 import { Separator } from '../../ui/separator.tsx';
+import { sizeText } from './DeviceMock.tsx';
 
 // 프리셋 트레이에 표시되는 사용자 정의 기기 프리셋을 추가하고 삭제합니다.
 export function CustomPresetsPanel({
@@ -53,15 +53,31 @@ export function CustomPresetsPanel({
       <Card>
         <CardHeader>
           <CardTitle>사용자 정의 기기 프리셋 추가</CardTitle>
-          <CardDescription>자주 테스트하는 커스텀 해상도나 폴더블 기기를 상단 프리셋 목록에 추가합니다.</CardDescription>
+          <CardDescription>
+            자주 테스트하는 커스텀 해상도나 폴더블 기기를 상단 프리셋 목록에 추가합니다.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3.5">
           <Separator />
-          <form ref={customFormRef} id="custom-preset-form" className="flex flex-col gap-3" onSubmit={handleCustomPresetSubmit}>
+          <form
+            ref={customFormRef}
+            id="custom-preset-form"
+            className="flex flex-col gap-3"
+            onSubmit={e => {
+              void handleCustomPresetSubmit(e);
+            }}
+          >
             <div className="grid grid-cols-3 gap-2.5 max-[720px]:grid-cols-1">
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted-foreground">기기 이름</span>
-                <Input ref={cpNameRef} id="cp-name" type="text" maxLength={48} required placeholder="예: Galaxy S25 Ultra" />
+                <Input
+                  ref={cpNameRef}
+                  id="cp-name"
+                  type="text"
+                  maxLength={48}
+                  required
+                  placeholder="예: Galaxy S25 Ultra"
+                />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted-foreground">기기 유형</span>
@@ -69,7 +85,7 @@ export function CustomPresetsPanel({
                   ref={cpMobileRef}
                   id="cp-mobile"
                   defaultValue="true"
-                  className="h-9 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="h-9 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <option value="true">모바일 / 태블릿 (터치)</option>
                   <option value="false">데스크톱 / 노트북</option>
@@ -77,15 +93,39 @@ export function CustomPresetsPanel({
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted-foreground">가로 (CSS px)</span>
-                <Input ref={cpWidthRef} id="cp-width" type="number" min={200} max={3840} required defaultValue="412" />
+                <Input
+                  ref={cpWidthRef}
+                  id="cp-width"
+                  type="number"
+                  min={200}
+                  max={3840}
+                  required
+                  defaultValue="412"
+                />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted-foreground">세로 (CSS px)</span>
-                <Input ref={cpHeightRef} id="cp-height" type="number" min={200} max={2400} required defaultValue="915" />
+                <Input
+                  ref={cpHeightRef}
+                  id="cp-height"
+                  type="number"
+                  min={200}
+                  max={2400}
+                  required
+                  defaultValue="915"
+                />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-muted-foreground">배율 (DPR)</span>
-                <Input ref={cpDprRef} id="cp-dpr" type="number" min={1} max={4} step="0.25" defaultValue="2" />
+                <Input
+                  ref={cpDprRef}
+                  id="cp-dpr"
+                  type="number"
+                  min={1}
+                  max={4}
+                  step="0.25"
+                  defaultValue="2"
+                />
               </label>
               <label className="flex h-9 cursor-pointer items-center gap-2 self-end text-[13.5px]">
                 <input
@@ -99,14 +139,36 @@ export function CustomPresetsPanel({
               </label>
             </div>
 
-            <div id="cp-open-fields" hidden={!foldableOpen} className="grid grid-cols-2 gap-2.5 max-[720px]:grid-cols-1">
+            <div
+              id="cp-open-fields"
+              hidden={!foldableOpen}
+              className="grid grid-cols-2 gap-2.5 max-[720px]:grid-cols-1"
+            >
               <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-muted-foreground">펼침 가로 (CSS px)</span>
-                <Input ref={cpOpenWRef} id="cp-open-width" type="number" min={200} max={3840} placeholder="예: 840" />
+                <span className="text-[13px] font-medium text-muted-foreground">
+                  펼침 가로 (CSS px)
+                </span>
+                <Input
+                  ref={cpOpenWRef}
+                  id="cp-open-width"
+                  type="number"
+                  min={200}
+                  max={3840}
+                  placeholder="예: 840"
+                />
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-muted-foreground">펼침 세로 (CSS px)</span>
-                <Input ref={cpOpenHRef} id="cp-open-height" type="number" min={200} max={2400} placeholder="예: 900" />
+                <span className="text-[13px] font-medium text-muted-foreground">
+                  펼침 세로 (CSS px)
+                </span>
+                <Input
+                  ref={cpOpenHRef}
+                  id="cp-open-height"
+                  type="number"
+                  min={200}
+                  max={2400}
+                  placeholder="예: 900"
+                />
               </label>
             </div>
 
@@ -126,7 +188,11 @@ export function CustomPresetsPanel({
           <CardDescription>추가한 커스텀 기기 프리셋을 확인하거나 삭제합니다.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ul id="custom-presets-list" aria-label="사용자 정의 프리셋 목록" className="flex flex-col gap-1.5">
+          <ul
+            id="custom-presets-list"
+            aria-label="사용자 정의 프리셋 목록"
+            className="flex flex-col gap-1.5"
+          >
             {!customPresets.length ? (
               <li className="rounded-lg border border-dashed border-border p-3.5 text-center text-[13.5px] text-muted-foreground">
                 추가된 사용자 정의 프리셋이 아직 없습니다.
@@ -150,7 +216,7 @@ export function CustomPresetsPanel({
                     aria-label={`${preset.name} 프리셋 삭제`}
                     onClick={() =>
                       void onCommand('preset-delete', preset.id).then(() =>
-                        onFeedback('사용자 정의 프리셋을 삭제했어요.')
+                        onFeedback('사용자 정의 프리셋을 삭제했어요.'),
                       )
                     }
                     className="hover:border-transparent hover:bg-[var(--error-soft)] hover:text-[var(--error)]"

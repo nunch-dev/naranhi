@@ -1,12 +1,24 @@
 import * as React from 'react';
 import { dragFrameScale, fitFrame } from '../../../shared/frames.ts';
 import type { FrameSize } from '../../../shared/frames.ts';
-import { layoutHorizontalStrip, previewHorizontalStrip, reorderHorizontalIndex, STRIP_GAP } from '../../../shared/grid-layout.ts';
+import {
+  layoutHorizontalStrip,
+  previewHorizontalStrip,
+  reorderHorizontalIndex,
+  STRIP_GAP,
+} from '../../../shared/grid-layout.ts';
 import type { StripItem, StripPlacement } from '../../../shared/grid-layout.ts';
 import type { DragPreview } from './frame-layout.ts';
 
 type StripLayout = { stripItems: StripItem[]; placementById: ReadonlyMap<string, StripPlacement> };
-type ResizeDrag = { id: string; pointer: number; x: number; y: number; start: number; screen: FrameSize };
+type ResizeDrag = {
+  id: string;
+  pointer: number;
+  x: number;
+  y: number;
+  start: number;
+  screen: FrameSize;
+};
 type StripDrag = {
   id: string;
   pointer: number;
@@ -53,25 +65,33 @@ export function useFrameGestures({
   const stripDragRef = React.useRef<StripDrag | null>(null);
   const dragScrollDirRef = React.useRef(0);
   const dragScrollFrameRef = React.useRef(0);
+  const runStripDragScrollRef = React.useRef<() => void>(() => {});
 
-  resizingRef.current = resizing;
+  React.useEffect(() => {
+    resizingRef.current = resizing;
+  }, [resizing]);
 
-  const isDragging = React.useCallback(() => resizingRef.current || Boolean(stripDragRef.current?.active), []);
+  const isDragging = React.useCallback(
+    () => resizingRef.current || Boolean(stripDragRef.current?.active),
+    [],
+  );
 
-  const settleMove = React.useCallback((next: { mode: string; items: readonly { id: string }[] }) => {
-    if (!pendingMoveRef.current) return;
-    const incomingIds = next.items.map(i => i.id);
-    const expectedIds = pendingMoveRef.current.expectedIds;
-    const sameSet =
-      incomingIds.length === expectedIds.length &&
-      expectedIds.every(id => incomingIds.includes(id));
-    const matchedOrder =
-      sameSet && incomingIds.every((id, index) => id === expectedIds[index]);
-    if (next.mode !== 'responsive' || !sameSet || matchedOrder) {
-      pendingMoveRef.current = null;
-      setOptimisticOrderIds(null);
-    }
-  }, []);
+  const settleMove = React.useCallback(
+    (next: { mode: string; items: readonly { id: string }[] }) => {
+      if (!pendingMoveRef.current) return;
+      const incomingIds = next.items.map(i => i.id);
+      const expectedIds = pendingMoveRef.current.expectedIds;
+      const sameSet =
+        incomingIds.length === expectedIds.length &&
+        expectedIds.every(id => incomingIds.includes(id));
+      const matchedOrder = sameSet && incomingIds.every((id, index) => id === expectedIds[index]);
+      if (next.mode !== 'responsive' || !sameSet || matchedOrder) {
+        pendingMoveRef.current = null;
+        setOptimisticOrderIds(null);
+      }
+    },
+    [],
+  );
 
   const restoreDraggedCard = React.useCallback(() => {
     const sd = stripDragRef.current;
@@ -80,7 +100,12 @@ export function useFrameGestures({
     if (card) card.style.transform = `translate3d(${sd.floatX}px, 0, 0)`;
   }, [panesRef]);
 
-  const startResize = (id: string, screen: FrameSize, e: React.PointerEvent<HTMLButtonElement>, beginScale: () => number) => {
+  const startResize = (
+    id: string,
+    screen: FrameSize,
+    e: React.PointerEvent<HTMLButtonElement>,
+    beginScale: () => number,
+  ) => {
     if (e.button !== 0 || resizeDragRef.current || stripDragRef.current) return;
     e.preventDefault();
     const target = e.currentTarget;
@@ -101,18 +126,21 @@ export function useFrameGestures({
     syncFrames();
   };
 
-  const applyStripPlacements = React.useCallback((placements: readonly StripPlacement[], draggedId?: string) => {
-    const panes = panesRef.current;
-    if (!panes) return;
-    const byId = new Map(placements.map(p => [p.id, p]));
-    for (const card of panes.querySelectorAll<HTMLElement>('.pane-card')) {
-      const id = card.dataset.pane;
-      const pos = id ? byId.get(id) : undefined;
-      if (pos && id !== draggedId) {
-        card.style.transform = `translate3d(${pos.x}px, 0, 0)`;
+  const applyStripPlacements = React.useCallback(
+    (placements: readonly StripPlacement[], draggedId?: string) => {
+      const panes = panesRef.current;
+      if (!panes) return;
+      const byId = new Map(placements.map(p => [p.id, p]));
+      for (const card of panes.querySelectorAll<HTMLElement>('.pane-card')) {
+        const id = card.dataset.pane;
+        const pos = id ? byId.get(id) : undefined;
+        if (pos && id !== draggedId) {
+          card.style.transform = `translate3d(${pos.x}px, 0, 0)`;
+        }
       }
-    }
-  }, [panesRef]);
+    },
+    [panesRef],
+  );
 
   const updateStripDragPosition = React.useCallback(
     (clientX: number) => {
@@ -125,7 +153,9 @@ export function useFrameGestures({
 
       const floatX = Math.max(
         0,
-        Math.round(sd.originX + (clientX - sd.startClientX) + (canvas.scrollLeft - sd.startScrollLeft))
+        Math.round(
+          sd.originX + (clientX - sd.startClientX) + (canvas.scrollLeft - sd.startScrollLeft),
+        ),
       );
       sd.floatX = floatX;
       sd.lastClientX = clientX;
@@ -146,7 +176,7 @@ export function useFrameGestures({
         setDragPreview({ id: sd.id, originX: sd.originX, targetIndex: nextIndex });
       }
     },
-    [applyStripPlacements, canvasRef, panesRef]
+    [applyStripPlacements, canvasRef, panesRef],
   );
 
   const runStripDragScroll = React.useCallback(() => {
@@ -156,8 +186,12 @@ export function useFrameGestures({
     if (!canvas || !sd?.active || !dragScrollDirRef.current) return;
     canvas.scrollLeft += dragScrollDirRef.current * 14;
     updateStripDragPosition(sd.lastClientX);
-    dragScrollFrameRef.current = requestAnimationFrame(runStripDragScroll);
+    dragScrollFrameRef.current = requestAnimationFrame(() => runStripDragScrollRef.current());
   }, [canvasRef, updateStripDragPosition]);
+
+  React.useEffect(() => {
+    runStripDragScrollRef.current = runStripDragScroll;
+  }, [runStripDragScroll]);
 
   const activateStripDrag = React.useCallback(
     (card: HTMLElement) => {
@@ -172,7 +206,7 @@ export function useFrameGestures({
         ph.style.width = `${d.cardW}px`;
         ph.style.height = `${d.cardH}px`;
         ph.style.transform = `translate3d(${d.originX}px, 0, 0)`;
-        void ph.offsetWidth;
+        ph.getBoundingClientRect();
         ph.style.transition = '';
       }
       card.classList.add('grid-dragging');
@@ -180,7 +214,7 @@ export function useFrameGestures({
       setDragPreview({ id: d.id, originX: d.originX, targetIndex: d.targetIndex });
       syncFrames();
     },
-    [canvasRef, syncFrames]
+    [canvasRef, syncFrames],
   );
 
   const finishStripDrag = React.useCallback(() => {
@@ -278,7 +312,8 @@ export function useFrameGestures({
       }
 
       const area = canvas.getBoundingClientRect();
-      dragScrollDirRef.current = e.clientX - area.left < 44 ? -1 : area.right - e.clientX < 44 ? 1 : 0;
+      dragScrollDirRef.current =
+        e.clientX - area.left < 44 ? -1 : area.right - e.clientX < 44 ? 1 : 0;
       if (dragScrollDirRef.current && !dragScrollFrameRef.current) {
         dragScrollFrameRef.current = requestAnimationFrame(runStripDragScroll);
       }
@@ -317,7 +352,17 @@ export function useFrameGestures({
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [activateStripDrag, canvasRef, capacity, finishStripDrag, onResizeScale, panesRef, runStripDragScroll, syncFrames, updateStripDragPosition]);
+  }, [
+    activateStripDrag,
+    canvasRef,
+    capacity,
+    finishStripDrag,
+    onResizeScale,
+    panesRef,
+    runStripDragScroll,
+    syncFrames,
+    updateStripDragPosition,
+  ]);
 
   return {
     placeholderRef,

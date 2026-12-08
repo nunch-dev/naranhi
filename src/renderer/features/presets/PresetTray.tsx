@@ -1,12 +1,22 @@
+import {
+  ArrowUpDown,
+  Camera,
+  ChevronDown,
+  Columns3,
+  CopyPlus,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import * as React from 'react';
-import { ArrowUpDown, Camera, ChevronDown, Columns3, CopyPlus, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { filterDevicePresets } from '../../../shared/devices.ts';
 import type { Preset } from '../../../shared/ipc.ts';
-import { DeviceMock, deviceKind, kindNames, sizeText } from './DeviceMock.tsx';
+import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { Input } from '../../ui/input.tsx';
-import { Badge } from '../../ui/badge.tsx';
 import { StudioTooltip } from '../../ui/tooltip.tsx';
+import { DeviceMock, deviceKind, kindNames, sizeText } from './DeviceMock.tsx';
 
 export function PresetTray({
   presets,
@@ -51,27 +61,39 @@ export function PresetTray({
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
-  const [activeId, setActiveId] = React.useState(selectedPresetId);
+  const [highlightedId, setHighlightedId] = React.useState(selectedPresetId);
+  const [prevSelectedPresetId, setPrevSelectedPresetId] = React.useState(selectedPresetId);
+  const [prevPresetOpen, setPrevPresetOpen] = React.useState(presetOpen);
   const [query, setQuery] = React.useState('');
   const [selectedGroup, setSelectedGroup] = React.useState('all');
 
-  React.useEffect(() => {
-    setActiveId(selectedPresetId);
-  }, [selectedPresetId]);
-
-  React.useEffect(() => {
+  if (selectedPresetId !== prevSelectedPresetId) {
+    setPrevSelectedPresetId(selectedPresetId);
+    setHighlightedId(selectedPresetId);
+  }
+  if (presetOpen !== prevPresetOpen) {
+    setPrevPresetOpen(presetOpen);
     if (presetOpen) {
-      setActiveId(selectedPresetId);
-      searchRef.current?.focus();
+      setHighlightedId(selectedPresetId);
     } else {
       setQuery('');
       setSelectedGroup('all');
     }
-  }, [presetOpen, selectedPresetId]);
+  }
+
+  React.useEffect(() => {
+    if (presetOpen) {
+      searchRef.current?.focus();
+    }
+  }, [presetOpen]);
 
   React.useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
-      if (presetOpen && pickerRef.current && !(e.target instanceof Node && pickerRef.current.contains(e.target))) {
+      if (
+        presetOpen &&
+        pickerRef.current &&
+        !(e.target instanceof Node && pickerRef.current.contains(e.target))
+      ) {
         onOpenChange(false);
       }
     };
@@ -94,14 +116,12 @@ export function PresetTray({
 
   const filteredPresets = React.useMemo(
     () => filterDevicePresets(presets, query, selectedGroup),
-    [presets, query, selectedGroup]
+    [presets, query, selectedGroup],
   );
 
-  React.useEffect(() => {
-    if (filteredPresets.length && !filteredPresets.some(p => p.id === activeId)) {
-      setActiveId(filteredPresets[0].id);
-    }
-  }, [filteredPresets, activeId]);
+  const activeId = filteredPresets.some(p => p.id === highlightedId)
+    ? highlightedId
+    : (filteredPresets[0]?.id ?? selectedPresetId);
 
   const currentModel = presets.find(p => p.id === selectedPresetId);
   const previewModel = presets.find(p => p.id === activeId) ?? currentModel;
@@ -122,7 +142,7 @@ export function PresetTray({
   };
 
   const highlight = (id: string) => {
-    setActiveId(id);
+    setHighlightedId(id);
     document.getElementById('preset-option-' + id)?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -210,7 +230,10 @@ export function PresetTray({
           <div className="flex min-h-0 flex-col">
             <div className="flex flex-col gap-2 border-b border-border p-2.5">
               <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+                <Search
+                  className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <Input
                   ref={searchRef}
                   id="preset-search"
@@ -220,7 +243,7 @@ export function PresetTray({
                   onKeyDown={handleNavKeyDown}
                   placeholder="기기 이름, 갤럭시, 해상도(412) 검색..."
                   aria-label="기기 프리셋 검색"
-                  className="h-9 pl-9 pr-8 text-[13.5px]"
+                  className="h-9 pr-8 pl-9 text-[13.5px]"
                 />
                 {query && (
                   <button
@@ -311,6 +334,7 @@ export function PresetTray({
                           const isActive = model.id === activeId;
                           const isSelected = model.id === selectedPresetId;
                           return (
+                            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                             <div
                               key={model.id}
                               id={`preset-option-${model.id}`}
@@ -332,7 +356,9 @@ export function PresetTray({
                             >
                               <DeviceMock model={model} box={30} />
                               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="truncate text-[13.5px] font-semibold leading-tight">{model.name}</span>
+                                <span className="truncate text-[13.5px] leading-tight font-semibold">
+                                  {model.name}
+                                </span>
                                 <div className="flex items-center gap-1.5">
                                   <span className="truncate font-mono text-xs text-muted-foreground tabular-nums">
                                     {sizeText(model)}
@@ -536,11 +562,20 @@ export function PresetTray({
             </StudioTooltip>
           </div>
           <StudioTooltip label="열린 모든 프레임을 PNG 한 장으로 저장" side="bottom">
-            <Button type="button" id="capture-all" variant="outline" size="sm"
-              aria-label="전체 PNG 저장" aria-busy={capturingAll}
-              disabled={!itemCount || capturingAll} onClick={onCaptureAll}>
+            <Button
+              type="button"
+              id="capture-all"
+              variant="outline"
+              size="sm"
+              aria-label="전체 PNG 저장"
+              aria-busy={capturingAll}
+              disabled={!itemCount || capturingAll}
+              onClick={onCaptureAll}
+            >
               <Camera className="size-4" aria-hidden="true" />
-              <span className="max-[1100px]:hidden">{capturingAll ? '저장 중…' : '전체 PNG 저장'}</span>
+              <span className="max-[1100px]:hidden">
+                {capturingAll ? '저장 중…' : '전체 PNG 저장'}
+              </span>
             </Button>
           </StudioTooltip>
         </>

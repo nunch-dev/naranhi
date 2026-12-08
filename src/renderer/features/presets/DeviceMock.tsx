@@ -13,13 +13,19 @@ export const kindNames: Record<DeviceKind, string> = {
 
 export function deviceKind(model: Preset): DeviceKind {
   if (model.open) return 'fold';
-  if (!model.mobile) return model.id.startsWith('macbook-') || model.closed.width <= 1366 ? 'laptop' : 'monitor';
+  if (!model.mobile)
+    return model.id.startsWith('macbook-') || model.closed.width <= 1366 ? 'laptop' : 'monitor';
   return Math.min(model.closed.width, model.closed.height) >= 600 ? 'tablet' : 'phone';
 }
 
+function formatScreenSize(s: DeviceScreen): string {
+  return `${s.width}×${s.height}`;
+}
+
 export function sizeText(model: Preset): string {
-  const size = (s: DeviceScreen) => `${s.width}×${s.height}`;
-  return model.open ? `접힘 ${size(model.closed)} · 펼침 ${size(model.open)}` : size(model.closed);
+  return model.open
+    ? `접힘 ${formatScreenSize(model.closed)} · 펼침 ${formatScreenSize(model.open)}`
+    : formatScreenSize(model.closed);
 }
 
 export function DeviceMock({
@@ -55,9 +61,9 @@ export function DeviceMock({
           borderRadius: Math.max(1.5, short * (handheld ? 0.16 : kind === 'tablet' ? 0.07 : 0.015)),
         }}
       >
-        {guide?.positions.map((pos, idx) => (
+        {guide?.positions.map(pos => (
           <span
-            key={`${guide.axis}-${idx}`}
+            key={`${guide.axis}-${pos}`}
             className={`device-mock-crease ${guide.axis}`}
             style={
               guide.axis === 'vertical'
@@ -68,10 +74,7 @@ export function DeviceMock({
         ))}
       </span>
       {desk && (
-        <span
-          className="base"
-          style={{ width: width * (kind === 'laptop' ? 1.16 : 0.34) }}
-        />
+        <span className="base" style={{ width: width * (kind === 'laptop' ? 1.16 : 0.34) }} />
       )}
     </span>
   );
