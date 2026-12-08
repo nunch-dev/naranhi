@@ -42,7 +42,7 @@ test('up to eight panes stay inside the window and never overlap', () => {
 });
 
 test('loopback fixture serves distinct simulated roles and logout', async () => {
-  const { startDemo } = await import('../main/demo.ts');
+  const { startDemo } = await import('../verify/demo.ts');
   const server = await startDemo();
   try {
     const blank = await fetch(server.url);
