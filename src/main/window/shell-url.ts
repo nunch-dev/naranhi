@@ -14,7 +14,10 @@ export function isTrustedShellURL(candidate: string | undefined): boolean {
     try {
       const actual = new URL(candidate);
       const dev = new URL(expected);
-      return actual.origin === dev.origin && (actual.pathname === '/' || actual.pathname === '/index.html');
+      return (
+        actual.origin === dev.origin &&
+        (actual.pathname === '/' || actual.pathname === '/index.html')
+      );
     } catch {
       return false;
     }

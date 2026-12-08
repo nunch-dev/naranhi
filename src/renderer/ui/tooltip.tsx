@@ -1,5 +1,5 @@
-import * as React from 'react';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
+import * as React from 'react';
 import { cn } from '../lib/utils.ts';
 
 export const TooltipProvider = TooltipPrimitive.Provider;
@@ -16,7 +16,7 @@ export const TooltipContent = React.forwardRef<
       sideOffset={sideOffset}
       className={cn(
         'z-[100] overflow-hidden rounded-md border border-input bg-muted px-2.5 py-1.5 text-[12.5px] font-medium text-foreground shadow-[var(--popover-shadow)] select-none',
-        className
+        className,
       )}
       {...props}
     />

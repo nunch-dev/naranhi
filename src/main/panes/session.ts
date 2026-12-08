@@ -10,17 +10,23 @@ type SessionManagerDeps = {
   shouldCancelRequest: (details: Electron.OnBeforeRequestListenerDetails) => boolean;
 };
 
-export function createSessionManager({ getCustomPresets, shouldCancelRequest }: SessionManagerDeps) {
+export function createSessionManager({
+  getCustomPresets,
+  shouldCancelRequest,
+}: SessionManagerDeps) {
   const protectedProfiles = new Set<Profile>();
   // 요청 훅에서 프레임을 식별할 수 있도록 webContents ID를 키로 기기 정체성을 저장합니다.
   const frameIdentities = new Map<number, BrowserIdentity>();
 
   function withDeviceHints(details: Electron.OnBeforeSendHeadersListenerDetails) {
-    const identity = details.webContentsId === undefined ? undefined : frameIdentities.get(details.webContentsId);
+    const identity =
+      details.webContentsId === undefined ? undefined : frameIdentities.get(details.webContentsId);
     if (!identity) return details.requestHeaders;
     const headers = Object.fromEntries(
       Object.entries(details.requestHeaders).filter(
-        ([name]) => !/^sec-ch-ua-(mobile|platform)$/i.test(name) && !(identity.hints === null && /^sec-ch-ua/i.test(name)),
+        ([name]) =>
+          !/^sec-ch-ua-(mobile|platform)$/i.test(name) &&
+          !(identity.hints === null && /^sec-ch-ua/i.test(name)),
       ),
     );
     if (identity.hints) {
@@ -36,8 +42,12 @@ export function createSessionManager({ getCustomPresets, shouldCancelRequest }: 
       ses.setPermissionCheckHandler(() => false);
       ses.setPermissionRequestHandler((_contents, _permission, done) => done(false));
       ses.on('will-download', event => event.preventDefault());
-      ses.webRequest.onBeforeRequest((details, done) => done({ cancel: shouldCancelRequest(details) }));
-      ses.webRequest.onBeforeSendHeaders((details, done) => done({ requestHeaders: withDeviceHints(details) }));
+      ses.webRequest.onBeforeRequest((details, done) =>
+        done({ cancel: shouldCancelRequest(details) }),
+      );
+      ses.webRequest.onBeforeSendHeaders((details, done) =>
+        done({ requestHeaders: withDeviceHints(details) }),
+      );
       protectedProfiles.add(profile);
     }
     return ses;
@@ -52,7 +62,9 @@ export function createSessionManager({ getCustomPresets, shouldCancelRequest }: 
   function applyIdentity(pane: Pane) {
     const { contents } = pane;
     const custom = pane.conditions.customUserAgent;
-    const identity: BrowserIdentity | undefined = custom ? { userAgent: custom, hints: null } : presetIdentity(pane);
+    const identity: BrowserIdentity | undefined = custom
+      ? { userAgent: custom, hints: null }
+      : presetIdentity(pane);
     if (identity) frameIdentities.set(contents.id, identity);
     else frameIdentities.delete(contents.id);
     contents.setUserAgent(identity?.userAgent ?? contents.session.getUserAgent());

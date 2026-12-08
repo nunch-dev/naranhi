@@ -10,7 +10,9 @@ type FrameJumpNavProps = {
 export function FrameJumpNav({ items, onJump }: FrameJumpNavProps) {
   return (
     <nav className="frame-jump-nav" aria-label="열린 화면" style={{ height: FRAME_JUMP_HEIGHT }}>
-      <span className="frame-jump-label" aria-hidden="true">열린 화면</span>
+      <span className="frame-jump-label" aria-hidden="true">
+        열린 화면
+      </span>
       <div className="frame-jump-chips">
         {items.map((item, index) => {
           const name = item.preset?.name ?? '미리보기';
@@ -26,7 +28,8 @@ export function FrameJumpNav({ items, onJump }: FrameJumpNavProps) {
               aria-label={`화면 이동: ${index + 1}번 ${name}${posture}`}
               onClick={() => onJump(item.id)}
             >
-              {index + 1}. {name}{posture}
+              {index + 1}. {name}
+              {posture}
             </button>
           );
         })}

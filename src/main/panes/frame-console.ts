@@ -4,7 +4,9 @@ const entryLimit = 300;
 const messageLimit = 2048;
 const batchMs = 100;
 
-export function createFrameConsole<Source extends object>(publish: (entries: ConsoleEntry[]) => void) {
+export function createFrameConsole<Source extends object>(
+  publish: (entries: ConsoleEntry[]) => void,
+) {
   const retained = new Map<number, { source: Source; entry: ConsoleEntry }>();
   let nextId = 0;
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -25,7 +27,10 @@ export function createFrameConsole<Source extends object>(publish: (entries: Con
         const oldest = retained.keys().next();
         if (!oldest.done) retained.delete(oldest.value);
       }
-      const message = value.message.length > messageLimit ? value.message.slice(0, messageLimit - 1) + '…' : value.message;
+      const message =
+        value.message.length > messageLimit
+          ? value.message.slice(0, messageLimit - 1) + '…'
+          : value.message;
       retained.set(id, { source, entry: { ...value, message, id } });
       schedule();
     },

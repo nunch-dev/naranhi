@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { layoutHorizontalStrip, previewHorizontalStrip, reorderHorizontalIndex, STRIP_GAP } from '../shared/grid-layout.ts';
+import {
+  layoutHorizontalStrip,
+  previewHorizontalStrip,
+  reorderHorizontalIndex,
+  STRIP_GAP,
+} from '../shared/grid-layout.ts';
 
 test('layoutHorizontalStrip places all cards in a single horizontal row (y === 0)', () => {
   const items = [
@@ -29,6 +34,9 @@ test('reorderHorizontalIndex and previewHorizontalStrip shift cards left and rig
   assert.equal(reorderHorizontalIndex(base, 'c', 100), 0);
 
   const preview = previewHorizontalStrip(items, 'a', 2);
-  assert.deepEqual(preview.placements.map(p => p.id), ['b', 'c', 'a']);
+  assert.deepEqual(
+    preview.placements.map(p => p.id),
+    ['b', 'c', 'a'],
+  );
   assert.ok(preview.placements.every(p => p.y === 0));
 });

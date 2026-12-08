@@ -9,7 +9,8 @@ export function webURL(input: unknown): string {
     throw new Error('공백 없는 웹 주소를 입력해 주세요.');
   }
   const explicit = /^https?:\/\//i.test(value);
-  const hasOtherScheme = /^[a-z][a-z\d+.-]*:/i.test(value) && !/^[\w.-]+:\d+(?=[/?#]|$)/.test(value);
+  const hasOtherScheme =
+    /^[a-z][a-z\d+.-]*:/i.test(value) && !/^[\w.-]+:\d+(?=[/?#]|$)/.test(value);
   if (!explicit && (hasOtherScheme || value.startsWith('/'))) {
     throw new Error('HTTP와 HTTPS 웹 주소만 열 수 있어요.');
   }
@@ -22,16 +23,31 @@ export function webURL(input: unknown): string {
 }
 
 export function safeNavigation(input: string): boolean {
-  return /^https?:\/\//i.test(input) && (() => {
-    try { webURL(input); return true; } catch { return false; }
-  })();
+  return (
+    /^https?:\/\//i.test(input) &&
+    (() => {
+      try {
+        webURL(input);
+        return true;
+      } catch {
+        return false;
+      }
+    })()
+  );
 }
 
 export function partition(profile: Profile): string {
   return profile === 'guest' ? 'pane-workbench-guest' : 'persist:pane-workbench-' + profile;
 }
 
-export const paneGrid = { top: 96, edge: 16, gap: 14, toolsHeight: 60, consoleDockHeight: 200, consoleBarHeight: 32 } as const;
+export const paneGrid = {
+  top: 96,
+  edge: 16,
+  gap: 14,
+  toolsHeight: 60,
+  consoleDockHeight: 200,
+  consoleBarHeight: 32,
+} as const;
 
 export function layout(width: number, height: number, count: number) {
   if (count < 1 || !Number.isInteger(count)) return [];
@@ -41,13 +57,18 @@ export function layout(width: number, height: number, count: number) {
   const w = Math.max(0, width - edge * 2 - gap * (cols - 1));
   const h = Math.max(0, height - top - edge - gap * (rows - 1));
   return Array.from({ length: count }, (_, i) => {
-    const col = i % cols, row = Math.floor(i / cols);
-    const x = Math.floor(col * w / cols) + edge + col * gap;
-    const y = Math.floor(row * h / rows) + top + row * gap + toolsHeight;
+    const col = i % cols,
+      row = Math.floor(i / cols);
+    const x = Math.floor((col * w) / cols) + edge + col * gap;
+    const y = Math.floor((row * h) / rows) + top + row * gap + toolsHeight;
     return {
-      x, y,
-      width: Math.floor((col + 1) * w / cols) - Math.floor(col * w / cols),
-      height: Math.max(0, Math.floor((row + 1) * h / rows) - Math.floor(row * h / rows) - toolsHeight)
+      x,
+      y,
+      width: Math.floor(((col + 1) * w) / cols) - Math.floor((col * w) / cols),
+      height: Math.max(
+        0,
+        Math.floor(((row + 1) * h) / rows) - Math.floor((row * h) / rows) - toolsHeight,
+      ),
     };
   });
 }
@@ -56,7 +77,7 @@ export function responsiveMetrics(
   ready: boolean,
   bounds: { width: number; height: number },
   target: { width: number; height: number; dpr: number },
-  mobile: boolean
+  mobile: boolean,
 ) {
   if (!ready || bounds.width < 1 || bounds.height < 1) return null;
   const size = { width: target.width, height: target.height };
@@ -66,10 +87,15 @@ export function responsiveMetrics(
   return {
     key: [size.width, size.height, target.dpr, mobile, scale].join(':'),
     params: {
-      width: size.width, height: size.height, screenWidth: size.width, screenHeight: size.height,
-      deviceScaleFactor: target.dpr, mobile, scale,
+      width: size.width,
+      height: size.height,
+      screenWidth: size.width,
+      screenHeight: size.height,
+      deviceScaleFactor: target.dpr,
+      mobile,
+      scale,
       // 네이티브 뷰를 프레임 경계에 맞춰 유지합니다. 그렇지 않으면 페이지가 전체 기기 크기로 캔버스 위에 배경을 그립니다.
-      dontSetVisibleSize: true
-    }
+      dontSetVisibleSize: true,
+    },
   };
 }

@@ -8,7 +8,11 @@ import type { AppSettings } from '../../shared/settings.ts';
 import type { Emulation, Pane } from '../types.ts';
 import type { FrameScene } from './frame-scene.ts';
 
-export function frameMetrics(pane: Pane, rect: FrameRect | undefined, customPresets: readonly Device[]) {
+export function frameMetrics(
+  pane: Pane,
+  rect: FrameRect | undefined,
+  customPresets: readonly Device[],
+) {
   const preset = findDevice(pane.device?.id, customPresets);
   if (!rect || !preset || !pane.device) return null;
   const screen = deviceScreen(preset, pane.device.posture, pane.device.orientation);
@@ -31,12 +35,18 @@ export function syncFoldGuide(
   const contents = pane.view.webContents;
   if (pane.capturing || contents.isDestroyed() || contents.isCrashed() || !pane.ready) return;
   const preset = findDevice(pane.device?.id, settings.customPresets);
-  const guide = mode === 'responsive' && settings.showFoldGuides && preset && pane.device
-    ? deviceFoldGuide(preset, pane.device.posture, pane.device.orientation)
-    : undefined;
+  const guide =
+    mode === 'responsive' && settings.showFoldGuides && preset && pane.device
+      ? deviceFoldGuide(preset, pane.device.posture, pane.device.orientation)
+      : undefined;
   const safeScale = Number.isFinite(scale) && scale > 0 ? Math.min(1, Math.max(0.2, scale)) : 1;
   const payload = guide
-    ? { axis: guide.axis, positions: [...guide.positions], hingeWidth: guide.hingeWidth ?? 0, scale: Number(safeScale.toFixed(3)) }
+    ? {
+        axis: guide.axis,
+        positions: [...guide.positions],
+        hingeWidth: guide.hingeWidth ?? 0,
+        scale: Number(safeScale.toFixed(3)),
+      }
     : null;
   const key = JSON.stringify(payload);
   if (!force && pane.appliedFoldGuide === key) return;
@@ -58,7 +68,12 @@ async function emulate(pane: Pane) {
   pane.emulating = true;
   try {
     // 최신 레이아웃과 색상 모드를 함께 소비하기 전에 각 배치를 먼저 완료합니다.
-    while (pane.pendingEmulation && pane.ready && !contents.isDestroyed() && !contents.isCrashed()) {
+    while (
+      pane.pendingEmulation &&
+      pane.ready &&
+      !contents.isDestroyed() &&
+      !contents.isCrashed()
+    ) {
       const { metrics, pageScheme } = pane.pendingEmulation;
       pane.pendingEmulation = undefined;
       const debug = contents.debugger;
@@ -76,13 +91,20 @@ async function emulate(pane: Pane) {
         if (updateMetrics) {
           pane.appliedMetrics = metrics.key;
           commands.push(debug.sendCommand('Emulation.setDeviceMetricsOverride', metrics.params));
-          commands.push(debug.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: metrics.params.mobile }));
+          commands.push(
+            debug.sendCommand('Emulation.setTouchEmulationEnabled', {
+              enabled: metrics.params.mobile,
+            }),
+          );
         }
         if (updateScheme) {
           pane.appliedScheme = pageScheme;
-          commands.push(debug.sendCommand('Emulation.setEmulatedMedia', {
-            features: pageScheme === 'auto' ? [] : [{ name: 'prefers-color-scheme', value: pageScheme }],
-          }));
+          commands.push(
+            debug.sendCommand('Emulation.setEmulatedMedia', {
+              features:
+                pageScheme === 'auto' ? [] : [{ name: 'prefers-color-scheme', value: pageScheme }],
+            }),
+          );
         }
         const results = await Promise.allSettled(commands);
         for (const result of results) if (result.status === 'rejected') throw result.reason;

@@ -14,7 +14,10 @@ for (const [reason, payload] of [
   ['the viewport is not finite', { viewport: { ...viewport, width: Infinity }, frames: [] }],
   ['the viewport has a negative size', { viewport: { ...viewport, height: -1 }, frames: [] }],
   ['the frames are not a list', { viewport, frames: { phone: rect(0, 0) } }],
-  ['there are more frames than live panes', { viewport, frames: ['a', 'b', 'c', 'd'].map(id => ({ id, rect: rect(0, 0) })) }],
+  [
+    'there are more frames than live panes',
+    { viewport, frames: ['a', 'b', 'c', 'd'].map(id => ({ id, rect: rect(0, 0) })) },
+  ],
 ] as const) {
   test(`the scene is rejected so the previous one stays when ${reason}`, () => {
     assert.equal(parseFrameScene(payload, ids), undefined);
@@ -22,17 +25,33 @@ for (const [reason, payload] of [
 }
 
 test('an empty frame list is a valid scene that hides every pane', () => {
-  assert.deepEqual(parseFrameScene({ viewport, frames: [] }, ids), { viewport, frames: new Map(), dragging: false });
+  assert.deepEqual(parseFrameScene({ viewport, frames: [] }, ids), {
+    viewport,
+    frames: new Map(),
+    dragging: false,
+  });
 });
 
 test('malformed or stale entries are skipped while valid entries are kept and rounded', () => {
-  const scene = parseFrameScene({
-    viewport: { x: 0.4, y: 119.6, width: 1200, height: 600 },
-    frames: [null, { id: 'removed', rect: rect(0, 0) }, { id: 'tablet', rect: { ...rect(0, 0), width: NaN } }, { id: 'phone', rect: { x: 10.4, y: 20.6, width: 180, height: 220 } }],
-    dragging: 'true',
-  }, [...ids, 'laptop']);
+  const scene = parseFrameScene(
+    {
+      viewport: { x: 0.4, y: 119.6, width: 1200, height: 600 },
+      frames: [
+        null,
+        { id: 'removed', rect: rect(0, 0) },
+        { id: 'tablet', rect: { ...rect(0, 0), width: NaN } },
+        { id: 'phone', rect: { x: 10.4, y: 20.6, width: 180, height: 220 } },
+      ],
+      dragging: 'true',
+    },
+    [...ids, 'laptop'],
+  );
 
-  assert.deepEqual(scene, { viewport, frames: new Map([['phone', { x: 10, y: 21, width: 180, height: 220 }]]), dragging: false });
+  assert.deepEqual(scene, {
+    viewport,
+    frames: new Map([['phone', { x: 10, y: 21, width: 180, height: 220 }]]),
+    dragging: false,
+  });
 });
 
 test('only a literal true marks the scene as dragging', () => {
@@ -41,23 +60,46 @@ test('only a literal true marks the scene as dragging', () => {
 });
 
 test('a duplicated pane keeps its last valid rectangle', () => {
-  const scene = parseFrameScene({
-    viewport,
-    frames: [{ id: 'phone', rect: rect(0, 0) }, { id: 'phone', rect: rect(200, 0) }, { id: 'phone', rect: { x: 'bad' } }],
-  }, ids);
+  const scene = parseFrameScene(
+    {
+      viewport,
+      frames: [
+        { id: 'phone', rect: rect(0, 0) },
+        { id: 'phone', rect: rect(200, 0) },
+        { id: 'phone', rect: { x: 'bad' } },
+      ],
+    },
+    ids,
+  );
 
   assert.deepEqual(scene?.frames, new Map([['phone', rect(200, 0)]]));
 });
 
 test('the native area stays below the toolbar, inside the window and above the console', () => {
-  assert.deepEqual(frameSceneArea({ x: -20, y: 40, width: 1200, height: 900 }, 1000, 668),
-    { x: 0, y: paneGrid.top, width: 1000, height: 668 - paneGrid.top });
-  assert.deepEqual(frameSceneArea({ x: 16, y: 120, width: 600, height: 500 }, 1000, 768),
-    { x: 16, y: 120, width: 600, height: 500 });
-  assert.deepEqual(frameSceneArea({ x: 16, y: 120, width: 600, height: 500 }, 400, 300),
-    { x: 16, y: 120, width: 384, height: 180 });
-  assert.deepEqual(frameSceneArea({ x: 1200, y: 900, width: 600, height: 500 }, 1000, 768),
-    { x: 1200, y: 900, width: 0, height: 0 });
+  assert.deepEqual(frameSceneArea({ x: -20, y: 40, width: 1200, height: 900 }, 1000, 668), {
+    x: 0,
+    y: paneGrid.top,
+    width: 1000,
+    height: 668 - paneGrid.top,
+  });
+  assert.deepEqual(frameSceneArea({ x: 16, y: 120, width: 600, height: 500 }, 1000, 768), {
+    x: 16,
+    y: 120,
+    width: 600,
+    height: 500,
+  });
+  assert.deepEqual(frameSceneArea({ x: 16, y: 120, width: 600, height: 500 }, 400, 300), {
+    x: 16,
+    y: 120,
+    width: 384,
+    height: 180,
+  });
+  assert.deepEqual(frameSceneArea({ x: 1200, y: 900, width: 600, height: 500 }, 1000, 768), {
+    x: 1200,
+    y: 900,
+    width: 0,
+    height: 0,
+  });
 });
 
 test('native clip bounds follow the visible part while the page keeps its full size and offset', () => {

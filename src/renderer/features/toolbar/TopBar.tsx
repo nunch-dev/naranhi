@@ -1,4 +1,3 @@
-import * as React from 'react';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -14,10 +13,11 @@ import {
   Sun,
   TextCursorInput,
 } from 'lucide-react';
+import * as React from 'react';
 import type { SyncActions, SyncKind, ThemePreference } from '../../../shared/ipc.ts';
+import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { Input } from '../../ui/input.tsx';
-import { Badge } from '../../ui/badge.tsx';
 import { StudioTooltip } from '../../ui/tooltip.tsx';
 
 const themeTooltips: Record<ThemePreference, string> = {
@@ -71,8 +71,8 @@ export function TopBar({
 
   return (
     <header className="studio-topbar flex items-center justify-between gap-3 px-3.5">
-      <div className="topbar-start flex shrink-0 items-center gap-3 min-w-0">
-        <div className="identity flex items-center gap-2 text-sm tracking-tight text-foreground whitespace-nowrap">
+      <div className="topbar-start flex min-w-0 shrink-0 items-center gap-3">
+        <div className="identity flex items-center gap-2 text-sm tracking-tight whitespace-nowrap text-foreground">
           <svg
             className="size-[18px] shrink-0 fill-none"
             viewBox="0 0 24 24"
@@ -101,11 +101,14 @@ export function TopBar({
               onClick={() => onModeChange('responsive')}
               className={
                 mode === 'responsive'
-                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] font-semibold text-foreground shadow-xs hover:bg-card'
                   : 'h-7 rounded-[7px] px-2.5 text-[13px] text-muted-foreground hover:text-foreground'
               }
             >
-              <MonitorSmartphone className={mode === 'responsive' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
+              <MonitorSmartphone
+                className={mode === 'responsive' ? 'size-4 text-brand-ink' : 'size-4'}
+                aria-hidden="true"
+              />
               <span>반응형 보기</span>
             </Button>
           </StudioTooltip>
@@ -119,11 +122,14 @@ export function TopBar({
               onClick={() => onModeChange('sessions')}
               className={
                 mode === 'sessions'
-                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] text-foreground font-semibold shadow-xs hover:bg-card'
+                  ? 'h-7 rounded-[7px] bg-card px-2.5 text-[13px] font-semibold text-foreground shadow-xs hover:bg-card'
                   : 'h-7 rounded-[7px] px-2.5 text-[13px] text-muted-foreground hover:text-foreground'
               }
             >
-              <Columns2 className={mode === 'sessions' ? 'size-4 text-brand-ink' : 'size-4'} aria-hidden="true" />
+              <Columns2
+                className={mode === 'sessions' ? 'size-4 text-brand-ink' : 'size-4'}
+                aria-hidden="true"
+              />
               <span>계정 비교</span>
             </Button>
           </StudioTooltip>
@@ -132,7 +138,7 @@ export function TopBar({
 
       <form
         id="address"
-        className="mx-auto flex min-w-[220px] max-w-[680px] flex-1 items-center gap-1.5"
+        className="mx-auto flex max-w-[680px] min-w-[220px] flex-1 items-center gap-1.5"
         onSubmit={e => {
           e.preventDefault();
           onOpenUrl();
@@ -173,7 +179,12 @@ export function TopBar({
         </label>
 
         {notice && (
-          <Badge id="notice" role="alert" variant="destructive" className="max-w-[34%] truncate rounded-md px-2 py-1">
+          <Badge
+            id="notice"
+            role="alert"
+            variant="destructive"
+            className="max-w-[34%] truncate rounded-md px-2 py-1"
+          >
             {notice}
           </Badge>
         )}
@@ -193,12 +204,21 @@ export function TopBar({
 
       <div className="topbar-end flex shrink-0 items-center gap-1.5">
         {mode === 'responsive' && (
-          <div role="group" aria-label="동작 동기화" className="mr-2 inline-flex shrink-0 items-center gap-px rounded-lg border border-border bg-secondary p-0.5">
+          <div
+            role="group"
+            aria-label="동작 동기화"
+            className="mr-2 inline-flex shrink-0 items-center gap-px rounded-lg border border-border bg-secondary p-0.5"
+          >
             {syncKinds.map(kind => {
               const { label, Icon } = syncControls[kind];
               const pressed = syncActions[kind];
               return (
-                <StudioTooltip key={kind} label={`${label} · ${pressed ? '켜짐' : '꺼짐'}`} side="bottom" avoidCollisions>
+                <StudioTooltip
+                  key={kind}
+                  label={`${label} · ${pressed ? '켜짐' : '꺼짐'}`}
+                  side="bottom"
+                  avoidCollisions
+                >
                   <Button
                     type="button"
                     variant="ghost"
@@ -211,7 +231,12 @@ export function TopBar({
                     className={`relative size-7 rounded-[5px] ${pressed ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft hover:text-brand-ink' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     <Icon className="size-4" aria-hidden="true" />
-                    {pressed && <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-px h-0.5 rounded-full bg-current" />}
+                    {pressed && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-2 bottom-px h-0.5 rounded-full bg-current"
+                      />
+                    )}
                   </Button>
                 </StudioTooltip>
               );
@@ -245,7 +270,9 @@ export function TopBar({
             aria-pressed={optionsOpen}
             aria-controls="options-page"
             onClick={onToggleOptions}
-            className={optionsOpen ? 'border border-brand' : 'text-muted-foreground hover:text-foreground'}
+            className={
+              optionsOpen ? 'border border-brand' : 'text-muted-foreground hover:text-foreground'
+            }
           >
             <Settings className="size-4" aria-hidden="true" />
           </Button>

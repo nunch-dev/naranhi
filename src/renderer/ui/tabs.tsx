@@ -1,5 +1,5 @@
-import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
+import * as React from 'react';
 import { cn } from '../lib/utils.ts';
 
 export const Tabs = TabsPrimitive.Root;
@@ -10,7 +10,10 @@ export const TabsList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn('inline-flex items-center rounded-lg bg-secondary p-1 text-muted-foreground border border-border', className)}
+    className={cn(
+      'inline-flex items-center rounded-lg border border-border bg-secondary p-1 text-muted-foreground',
+      className,
+    )}
     {...props}
   />
 ));
@@ -23,8 +26,8 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-start gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-brand-soft data-[state=active]:text-brand-ink data-[state=active]:font-semibold cursor-pointer',
-      className
+      'inline-flex cursor-pointer items-center justify-start gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-brand-soft data-[state=active]:font-semibold data-[state=active]:text-brand-ink',
+      className,
     )}
     {...props}
   />

@@ -7,7 +7,9 @@ const bridge: PaneBridge = {
   command: (action: string, argument?: unknown, extra?: unknown) =>
     ipcRenderer.invoke(IPC_CHANNELS.command, action, argument, extra),
   subscribe: (handler: (state: PaneState) => void) => {
-    ipcRenderer.on(IPC_CHANNELS.state, (_event: IpcRendererEvent, state: PaneState) => handler(state));
+    ipcRenderer.on(IPC_CHANNELS.state, (_event: IpcRendererEvent, state: PaneState) =>
+      handler(state),
+    );
   },
   onConsole: (handler: (entries: ConsoleEntry[]) => void) => {
     const listener = (_event: IpcRendererEvent, entries: ConsoleEntry[]) => handler(entries);

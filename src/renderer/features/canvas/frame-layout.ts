@@ -1,6 +1,16 @@
-import { defaultFrameScale, fitAllFramesScales, fitFrame, fitWindowScale, MIN_FRAME_WIDTH } from '../../../shared/frames.ts';
+import {
+  defaultFrameScale,
+  fitAllFramesScales,
+  fitFrame,
+  fitWindowScale,
+  MIN_FRAME_WIDTH,
+} from '../../../shared/frames.ts';
 import type { FrameSize } from '../../../shared/frames.ts';
-import { layoutHorizontalStrip, previewHorizontalStrip, STRIP_GAP } from '../../../shared/grid-layout.ts';
+import {
+  layoutHorizontalStrip,
+  previewHorizontalStrip,
+  STRIP_GAP,
+} from '../../../shared/grid-layout.ts';
 import type { StripItem, StripPlacement } from '../../../shared/grid-layout.ts';
 import type { ScalePreset } from '../../../shared/ipc.ts';
 import { paneGrid } from '../../../shared/model.ts';
@@ -52,7 +62,7 @@ export function layoutFrames({
       ? fitAllFramesScales(
           items.map(i => i.preset?.screen ?? { width: MIN_FRAME_WIDTH, height: 240 }),
           capacity,
-          STRIP_GAP
+          STRIP_GAP,
         )
       : null;
   const frames = items.map((item, idx) => {
@@ -63,7 +73,7 @@ export function layoutFrames({
         ? (autoFitScales?.[idx] ?? defaultFrameScale(screen) * scaleMultiplier)
         : fitMode === 'fit-height'
           ? fitWindowScale(screen, capacity)
-          : scales.get(item.id) ?? defaultFrameScale(screen) * scaleMultiplier;
+          : (scales.get(item.id) ?? defaultFrameScale(screen) * scaleMultiplier);
     return fitFrame(screen, capacity, targetScale);
   });
   const baseStripItems: StripItem[] = items.map((item, i) => ({
@@ -84,7 +94,12 @@ export function layoutFrames({
   const strip = layoutHorizontalStrip(stripItems, STRIP_GAP);
   const placementById = new Map<string, StripPlacement>();
   if (dragPreview && stripItems.some(i => i.id === dragPreview.id)) {
-    const preview = previewHorizontalStrip(stripItems, dragPreview.id, dragPreview.targetIndex, STRIP_GAP);
+    const preview = previewHorizontalStrip(
+      stripItems,
+      dragPreview.id,
+      dragPreview.targetIndex,
+      STRIP_GAP,
+    );
     for (const p of preview.placements) {
       placementById.set(p.id, p.id === dragPreview.id ? { ...p, x: dragPreview.originX } : p);
     }

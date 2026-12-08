@@ -16,5 +16,9 @@ export async function loadSettings(userDataDir: string): Promise<AppSettings> {
 
 export async function saveSettings(userDataDir: string, settings: AppSettings): Promise<void> {
   await mkdir(userDataDir, { recursive: true });
-  await writeFile(join(userDataDir, settingsFile), JSON.stringify(settings, null, 2) + '\n', 'utf8');
+  await writeFile(
+    join(userDataDir, settingsFile),
+    JSON.stringify(settings, null, 2) + '\n',
+    'utf8',
+  );
 }

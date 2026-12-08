@@ -3,7 +3,10 @@ export type StripPlacement = { id: string; x: number; y: number; width: number; 
 
 export const STRIP_GAP = 18;
 
-export function layoutHorizontalStrip(items: readonly StripItem[], gap = STRIP_GAP): {
+export function layoutHorizontalStrip(
+  items: readonly StripItem[],
+  gap = STRIP_GAP,
+): {
   placements: StripPlacement[];
   totalWidth: number;
   maxHeight: number;
@@ -25,7 +28,7 @@ export function layoutHorizontalStrip(items: readonly StripItem[], gap = STRIP_G
 export function reorderHorizontalIndex(
   placements: readonly StripPlacement[],
   draggedId: string,
-  draggedCenterX: number
+  draggedCenterX: number,
 ): number {
   const rest = placements.filter(p => p.id !== draggedId);
   let targetIndex = 0;
@@ -40,7 +43,7 @@ export function previewHorizontalStrip(
   items: readonly StripItem[],
   draggedId: string,
   targetIndex: number,
-  gap = STRIP_GAP
+  gap = STRIP_GAP,
 ): {
   placements: StripPlacement[];
   totalWidth: number;

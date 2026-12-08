@@ -10,5 +10,7 @@ export const maxUserAgentLength = 512;
 export function userAgentInput(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const userAgent = value.trim();
-  return userAgent.length <= maxUserAgentLength && /^[\x20-\x7e]*$/.test(userAgent) ? userAgent : undefined;
+  return userAgent.length <= maxUserAgentLength && /^[\x20-\x7e]*$/.test(userAgent)
+    ? userAgent
+    : undefined;
 }

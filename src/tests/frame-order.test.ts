@@ -15,14 +15,26 @@ for (const [direction, source, target, indices] of [
 
     assert.ok(result);
     const expectedIds = indices.map(index => ids[index]);
-    assert.deepEqual(result.active.map(pane => pane.id), expectedIds);
-    assert.deepEqual(result.selected.map(selection => selection.id), expectedIds);
+    assert.deepEqual(
+      result.active.map(pane => pane.id),
+      expectedIds,
+    );
+    assert.deepEqual(
+      result.selected.map(selection => selection.id),
+      expectedIds,
+    );
     for (const [position, index] of indices.entries()) {
       assert.equal(result.active[position], active[index]);
       assert.equal(result.selected[position], selected[index]);
     }
-    assert.deepEqual(active.map(pane => pane.id), ids);
-    assert.deepEqual(selected.map(selection => selection.id), ids);
+    assert.deepEqual(
+      active.map(pane => pane.id),
+      ids,
+    );
+    assert.deepEqual(
+      selected.map(selection => selection.id),
+      ids,
+    );
   });
 }
 
@@ -47,6 +59,12 @@ test('the pair can move within slots present in a shorter selection', () => {
   const result = moveResponsiveOrder(active, selected.slice(0, 2), 'phone', 'tablet');
 
   assert.ok(result);
-  assert.deepEqual(result.active.map(pane => pane.id), ['tablet', 'phone', 'desktop']);
-  assert.deepEqual(result.selected.map(selection => selection.id), ['tablet', 'phone']);
+  assert.deepEqual(
+    result.active.map(pane => pane.id),
+    ['tablet', 'phone', 'desktop'],
+  );
+  assert.deepEqual(
+    result.selected.map(selection => selection.id),
+    ['tablet', 'phone'],
+  );
 });

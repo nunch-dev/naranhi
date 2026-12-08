@@ -17,17 +17,28 @@ test('publishes one whole snapshot per batch, preserving the label at emission',
   history.record(source, { ...row, label: '2. Device · 펼침', message: 'third' });
   t.mock.timers.runAll();
 
-  assert.deepEqual(snapshots.map(entries => entries.map(({ label, message }) => [label, message])), [
-    [['1. Device · 접힘', 'first'], ['2. Device · 펼침', 'second']],
-    [['1. Device · 접힘', 'first'], ['2. Device · 펼침', 'second'], ['2. Device · 펼침', 'third']],
-  ]);
+  assert.deepEqual(
+    snapshots.map(entries => entries.map(({ label, message }) => [label, message])),
+    [
+      [
+        ['1. Device · 접힘', 'first'],
+        ['2. Device · 펼침', 'second'],
+      ],
+      [
+        ['1. Device · 접힘', 'first'],
+        ['2. Device · 펼침', 'second'],
+        ['2. Device · 펼침', 'third'],
+      ],
+    ],
+  );
 });
 
 test('purging one contents instance cannot retarget its entries to a replacement', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const snapshots: ConsoleEntry[][] = [];
   const history = createFrameConsole(entries => snapshots.push(entries));
-  const original = {}, replacement = {};
+  const original = {},
+    replacement = {};
   history.record(original, row);
   history.record(replacement, row);
   const [stale, current] = history.snapshot();
