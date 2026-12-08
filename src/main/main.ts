@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { layout, paneGrid, partition, profiles, responsiveMetrics, safeNavigation, webURL } from '../shared/model.ts';
 import type { Mode, Profile } from '../shared/model.ts';
 import { consolePaneLabel } from '../shared/pane-label.ts';
-import { visibleFrameBounds, frameRect } from '../shared/frames.ts';
 import type { FrameRect } from '../shared/frames.ts';
 import { isPageScheme, userAgentInput } from '../shared/frame-conditions.ts';
 import type { PageScheme } from '../shared/frame-conditions.ts';
@@ -15,6 +14,8 @@ import { startDemo } from './demo.ts';
 import { CaptureAllError, composeResponsiveCapture } from './capture-all.ts';
 import { createFrameConsole } from './frame-console.ts';
 import { moveResponsiveOrder } from './frame-order.ts';
+import { frameSceneArea, nativeFrameBounds, parseFrameScene } from './frame-scene.ts';
+import type { FrameScene } from './frame-scene.ts';
 import { verifyDesktop } from './verify-desktop.ts';
 import type { DesktopHarness } from './verify-desktop.ts';
 import { loadSettings, saveSettings } from './settings.ts';
@@ -50,7 +51,7 @@ let win: BaseWindow, ui: WebContentsView;
 let overlayOpen = false;
 let consoleDockOpen = false;
 let settings: AppSettings = defaultSettings();
-let frameScene: { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean } | undefined;
+let frameScene: FrameScene | undefined;
 let mode: Mode = 'responsive';
 let active: Pane[] = [];
 let url = '';
@@ -298,10 +299,7 @@ function bounds() {
     });
     return;
   }
-  const origin = scene.viewport;
-  // Keep native contents out of the app toolbar and scrollbar.
-  const x = Math.max(0, origin.x), y = Math.max(paneGrid.top, origin.y);
-  const area = { x, y, width: Math.max(0, Math.min(origin.width, width - x)), height: Math.max(0, Math.min(origin.height, workHeight - y)) };
+  const area = frameSceneArea(scene.viewport, width, workHeight);
   for (const p of active) {
     if (p.capturing) continue;
     const rect = scene.frames.get(p.id);
@@ -310,13 +308,13 @@ function bounds() {
       requestEmulation(p, null);
       continue;
     }
-    const visible = visibleFrameBounds(rect, area);
-    const show = Boolean(visible) && Boolean(url) && !p.contents.isDestroyed();
+    const native = nativeFrameBounds(rect, area);
+    const show = Boolean(native) && Boolean(url) && !p.contents.isDestroyed();
     p.clip.setVisible(show);
     p.view.setVisible(show);
-    if (visible) {
-      p.clip.setBounds({ x: x + visible.x, y: y + visible.y, width: visible.width, height: visible.height });
-      p.view.setBounds({ x: visible.offsetX, y: visible.offsetY, width: rect.width, height: rect.height });
+    if (native) {
+      p.clip.setBounds(native.clip);
+      p.view.setBounds(native.view);
     }
     const metrics = frameMetrics(p, rect);
     syncFoldGuide(p, metrics?.params.scale ?? 1);
@@ -815,18 +813,10 @@ function command(e: IpcMainInvokeEvent, action: string, payload: unknown, data: 
     return;
   }
   if (action === 'frame-scene') {
-    if (mode !== 'responsive' || !payload || typeof payload !== 'object') return;
-    const value = payload as { viewport?: unknown; frames?: unknown; dragging?: unknown };
-    const viewport = frameRect(value.viewport);
-    if (!viewport || !Array.isArray(value.frames) || value.frames.length > active.length) return;
-    const activeIds = new Set(active.map(p => p.id));
-    const frames = new Map<string, FrameRect>();
-    for (const entry of value.frames) {
-      if (!entry || !activeIds.has(entry.id)) continue;
-      const rect = frameRect(entry.rect);
-      if (rect) frames.set(entry.id, rect);
-    }
-    frameScene = { viewport, frames, dragging: value.dragging === true };
+    if (mode !== 'responsive') return;
+    const scene = parseFrameScene(payload, active.map(p => p.id));
+    if (!scene) return;
+    frameScene = scene;
     bounds();
     return;
   }
