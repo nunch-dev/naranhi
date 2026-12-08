@@ -7,6 +7,7 @@ const css = readFileSync(new URL('../renderer/shell.css', import.meta.url), 'utf
 const paneCardTsx = readFileSync(new URL('../renderer/components/PaneCard.tsx', import.meta.url), 'utf8');
 const presetTrayTsx = readFileSync(new URL('../renderer/components/PresetTray.tsx', import.meta.url), 'utf8');
 const optionsTsx = readFileSync(new URL('../renderer/components/OptionsPage.tsx', import.meta.url), 'utf8');
+const customPresetsTsx = readFileSync(new URL('../renderer/components/CustomPresetsPanel.tsx', import.meta.url), 'utf8');
 const topBarTsx = readFileSync(new URL('../renderer/components/TopBar.tsx', import.meta.url), 'utf8');
 
 function block(selector: RegExp) {
@@ -86,7 +87,7 @@ test('shadcn studio components include orientation icons, tooltips, and settings
   for (const tab of ['general', 'appearance', 'defaults', 'presets', 'about']) {
     assert.match(optionsTsx, new RegExp('data-options-tab="' + tab + '"'));
   }
-  assert.match(optionsTsx, /id="custom-preset-form"/);
+  assert.match(customPresetsTsx, /id="custom-preset-form"/);
   assert.match(optionsTsx, /id="default-frames-list"/);
   assert.match(presetTrayTsx, /id="preset-search"/);
   assert.match(presetTrayTsx, /grid-cols-2/);
