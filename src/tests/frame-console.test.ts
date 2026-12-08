@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createFrameConsole } from '../main/frame-console.ts';
-import type { ConsoleEntry } from '../renderer/types.ts';
+import { createFrameConsole } from '../main/panes/frame-console.ts';
+import type { ConsoleEntry } from '../shared/ipc.ts';
 
 const row = { paneId: 'pane', label: '1. Device · 접힘', level: 'info', message: 'first' } as const;
 

@@ -1,4 +1,4 @@
-import { movedFrameOrder } from '../shared/frames.ts';
+import { movedFrameOrder } from '../../shared/frames.ts';
 
 export function moveResponsiveOrder<P extends { readonly id: string }, S>(
   active: readonly P[], selected: readonly S[], sourceId: unknown, targetId: unknown,

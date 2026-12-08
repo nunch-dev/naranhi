@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { frameSceneArea, nativeFrameBounds, parseFrameScene } from '../main/frame-scene.ts';
+import { frameSceneArea, nativeFrameBounds, parseFrameScene } from '../main/panes/frame-scene.ts';
 import { paneGrid } from '../shared/model.ts';
 
 const ids = ['phone', 'tablet', 'desktop'];

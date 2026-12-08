@@ -1,4 +1,4 @@
-import type { ConsoleEntry } from '../renderer/types.ts';
+import type { ConsoleEntry } from '../../shared/ipc.ts';
 
 const entryLimit = 300;
 const messageLimit = 2048;

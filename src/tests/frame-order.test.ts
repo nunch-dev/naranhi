@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moveResponsiveOrder } from '../main/frame-order.ts';
+import { moveResponsiveOrder } from '../main/panes/frame-order.ts';
 
 const ids = ['phone', 'tablet', 'desktop'] as const;
 const active = Object.freeze(ids.map(id => Object.freeze({ id, view: {} })));

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { defaultSettings, sanitizeSettings } from '../shared/settings.ts';
-import type { AppSettings } from '../shared/settings.ts';
+import { defaultSettings, sanitizeSettings } from '../../shared/settings.ts';
+import type { AppSettings } from '../../shared/settings.ts';
 
 const settingsFile = 'settings.json';
 

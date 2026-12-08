@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadSettings, saveSettings } from '../main/settings.ts';
+import { loadSettings, saveSettings } from '../main/storage/settings.ts';
 import { defaultSettings, isSyncKind, parseCustomPreset, sanitizeSettings } from '../shared/settings.ts';
 
 test('sanitizeSettings recovers safely from malformed payloads and invalid URLs', () => {

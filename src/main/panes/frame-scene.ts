@@ -1,6 +1,6 @@
-import { frameRect, visibleFrameBounds } from '../shared/frames.ts';
-import type { FrameRect } from '../shared/frames.ts';
-import { paneGrid } from '../shared/model.ts';
+import { frameRect, visibleFrameBounds } from '../../shared/frames.ts';
+import type { FrameRect } from '../../shared/frames.ts';
+import { paneGrid } from '../../shared/model.ts';
 
 export type FrameScene = { viewport: FrameRect; frames: Map<string, FrameRect>; dragging: boolean };
 
